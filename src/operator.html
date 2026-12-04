@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Church Presenter</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; script-src 'self' file:; worker-src 'self' file: blob:; style-src 'self' 'unsafe-inline'; img-src * file: data: blob:">
+<link rel="stylesheet" href="render.css">
+<link rel="stylesheet" href="operator.css">
+</head>
+<body>
+<header>
+  <div class="brand">✝ Church Presenter</div>
+  <div class="proj">
+    <span id="projStatus" class="pill">Projector</span>
+    <select id="displaySelect" title="Which screen is the projector"></select>
+    <button id="projToggle" class="btn small">Turn off</button>
+  </div>
+  <div class="live-ctrl">
+    <button id="btnBlack" class="btn" title="Black screen (B)">⬛ Black</button>
+    <button id="btnClear" class="btn" title="Hide text, keep background (C)">⌫ Clear</button>
+    <button id="btnLogo" class="btn" title="Show church logo (L)">★ Logo</button>
+    <button id="btnSettings" class="btn" title="Settings">⚙ Settings</button>
+  </div>
+</header>
+
+<main>
+  <section id="left">
+    <nav class="tabs">
+      <button data-tab="songs" class="active">♪ Songs</button>
+      <button data-tab="bible">📖 Bible</button>
+      <button data-tab="media">🖥 PowerPoint</button>
+      <button data-tab="service">☰ Service</button>
+    </nav>
+
+    <div class="tab active" id="tab-songs">
+      <input id="songSearch" class="search" placeholder="Search songs (title or lyrics)…">
+      <div class="row">
+        <button id="songNew" class="btn small">+ New song</button>
+        <button id="songImport" class="btn small" title="Import .txt song files">Import</button>
+        <button id="songBackup" class="btn small" title="Save a backup of all songs">Backup</button>
+      </div>
+      <ul id="songList" class="list"></ul>
+    </div>
+
+    <div class="tab" id="tab-bible">
+      <div class="row">
+        <label>Version <select id="bibleMain"></select></label>
+        <label>Also show <select id="bibleSecond"></select></label>
+      </div>
+      <input id="bibleRef" class="search big" placeholder="Type a verse, e.g. John 3:16 or Juan 3:16-18" autocomplete="off">
+      <div id="bibleRefHint" class="hint"></div>
+      <div class="row">
+        <select id="bibleBook"></select>
+      </div>
+      <div id="chapterGrid" class="chapters"></div>
+      <input id="bibleSearch" class="search" placeholder="Search words in the Bible (e.g. faith hope love)…">
+      <ul id="bibleResults" class="list results"></ul>
+    </div>
+
+    <div class="tab" id="tab-media">
+      <button id="mediaOpen" class="btn wide">📂 Open PowerPoint, PDF or picture…</button>
+      <div id="dropZone" class="drop">or drag files here</div>
+      <ul id="mediaList" class="list"></ul>
+      <p class="hint">PowerPoint files show best when Microsoft PowerPoint is installed. Without it, the free LibreOffice also works.</p>
+    </div>
+
+    <div class="tab" id="tab-service">
+      <div class="row">
+        <button id="svcNew" class="btn small">New</button>
+        <button id="svcOpen" class="btn small">Open…</button>
+        <button id="svcSave" class="btn small">Save…</button>
+      </div>
+      <ul id="serviceList" class="list service"></ul>
+      <p class="hint">Plan the service ahead: use “Add to service” on any song, verse or presentation.</p>
+    </div>
+  </section>
+
+  <section id="center">
+    <div class="center-head">
+      <div><h2 id="itemTitle">Pick a song, Bible verse or presentation</h2><div id="itemSub" class="sub"></div></div>
+      <div class="row">
+        <button id="itemEdit" class="btn small hidden">✎ Edit song</button>
+        <button id="itemAdd" class="btn small hidden">+ Add to service</button>
+      </div>
+    </div>
+    <div id="slides" class="slides"></div>
+  </section>
+
+  <section id="right">
+    <div class="pv-label"><span class="dot"></span> LIVE on projector <span id="liveMode" class="mode"></span></div>
+    <div class="preview" id="livePv"><div class="stage" id="liveStage"></div></div>
+    <div class="row nav">
+      <button id="btnPrev" class="btn big">◀ Prev</button>
+      <button id="btnNext" class="btn big primary">Next ▶</button>
+    </div>
+    <div class="pv-label">Next</div>
+    <div class="preview small" id="nextPv"><div class="stage" id="nextStage"></div></div>
+    <div class="keys">
+      <b>Keys:</b> → or Space = next, ← = back, B = black, C = clear, L = logo, Esc = clear.<br>
+      Presentation clickers work too.
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+
+<!-- Song editor -->
+<div class="modal hidden" id="songModal"><div class="dialog">
+  <h3 id="songModalTitle">Song</h3>
+  <div class="grid2">
+    <label>Title<input id="sTitle"></label>
+    <label>Author / writer<input id="sAuthor"></label>
+    <label>Copyright<input id="sCopyright" placeholder="e.g. Public domain"></label>
+    <label>CCLI song number<input id="sCcli"></label>
+  </div>
+  <label>Lyrics
+    <textarea id="sLyrics" spellcheck="false" placeholder="[Verse 1]
+Amazing grace how sweet the sound
+That saved a wretch like me
+
+[Chorus]
+…"></textarea>
+  </label>
+  <p class="hint">Leave an empty line between slides. You can label parts with [Verse 1], [Chorus], [Bridge].</p>
+  <label class="check"><input type="checkbox" id="sRepeat" checked> Show the chorus again after every verse</label>
+  <div class="row end">
+    <button id="sDelete" class="btn danger">Delete</button>
+    <span class="grow"></span>
+    <button id="sCancel" class="btn">Cancel</button>
+    <button id="sSave" class="btn primary">Save</button>
+  </div>
+</div></div>
+
+<!-- Settings -->
+<div class="modal hidden" id="setModal"><div class="dialog wide">
+  <h3>Settings</h3>
+  <div class="settings">
+    <div>
+      <h4>Look of lyrics and verses</h4>
+      <label>Background colour <input type="color" id="tBg"></label>
+      <label>Background picture
+        <span class="row"><button id="tBgPick" class="btn small">Choose…</button><button id="tBgClear" class="btn small">Remove</button></span>
+        <span id="tBgName" class="hint"></span></label>
+      <label>Darken picture <input type="range" id="tDim" min="0" max="0.8" step="0.05"></label>
+      <label>Font <select id="tFont"></select></label>
+      <label>Text colour <input type="color" id="tColor"></label>
+      <label>Verse reference colour <input type="color" id="tRef"></label>
+      <label>Largest text size <input type="range" id="tMax" min="50" max="160" step="5"></label>
+      <label class="check"><input type="checkbox" id="tBold"> Bold lyrics</label>
+      <label class="check"><input type="checkbox" id="tUpper"> ALL CAPS lyrics</label>
+      <label class="check"><input type="checkbox" id="tShadow"> Text shadow (easier to read on pictures)</label>
+      <label>Most lines on one lyric slide <input type="number" id="tLines" min="2" max="12"></label>
+      <label>Church logo (for the Logo button)
+        <span class="row"><button id="logoPick" class="btn small">Choose…</button><button id="logoClear" class="btn small">Remove</button></span>
+        <span id="logoName" class="hint"></span></label>
+    </div>
+    <div>
+      <h4>Bibles</h4>
+      <ul id="bibleManage" class="list plain"></ul>
+      <h4>Add a Bible translation</h4>
+      <p class="hint">Download a Bible from <b>ebible.org</b> (the “USFM” zip) and pick that file here.</p>
+      <button id="biHil" class="btn small">Get the Hiligaynon Bible (Ang Pulong Sang Dios)…</button>
+      <div class="grid2">
+        <label>Short name<input id="biId" placeholder="e.g. HIL"></label>
+        <label>Language<select id="biLang"><option>English</option><option>Tagalog</option><option>Hiligaynon</option><option>Cebuano</option><option>Other</option></select></label>
+      </div>
+      <label>Full name<input id="biName" placeholder="e.g. Ang Pulong Sang Dios"></label>
+      <label>Licence / copyright<input id="biLic" placeholder="e.g. CC BY-SA 4.0, Biblica"></label>
+      <button id="biPick" class="btn">Choose Bible file and import…</button>
+      <h4>Preview</h4>
+      <div class="preview small" id="setPv"><div class="stage" id="setStage"></div></div>
+    </div>
+  </div>
+  <div class="row end"><span class="grow"></span><button id="setClose" class="btn primary">Done</button></div>
+</div></div>
+
+<script src="books.js"></script>
+<script src="render.js"></script>
+<script src="operator.js"></script>
+</body></html>

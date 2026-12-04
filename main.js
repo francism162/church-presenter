@@ -1,0 +1,479 @@
+const { app, BrowserWindow, ipcMain, dialog, screen, shell, Menu } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const { execFile } = require('child_process');
+const JSZip = require('jszip');
+const Books = require('./src/books.js');
+
+let operatorWin = null;
+let outputWin = null;
+let lastOutputState = null;
+
+const USER = () => app.getPath('userData');
+const P = {
+  songs: () => path.join(USER(), 'songs.json'),
+  settings: () => path.join(USER(), 'settings.json'),
+  bibles: () => path.join(USER(), 'bibles'),
+  cache: () => path.join(USER(), 'slide-cache'),
+};
+
+// ---------------- helpers ----------------
+function readJSON(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+}
+function writeJSON(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 1), 'utf8');
+  fs.renameSync(tmp, file);
+}
+function run(cmd, args, opts = {}) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { windowsHide: true, timeout: 180000, ...opts }, (err, stdout, stderr) => {
+      resolve({ ok: !err, err, stdout: String(stdout || ''), stderr: String(stderr || '') });
+    });
+  });
+}
+
+// ---------------- settings ----------------
+const DEFAULT_SETTINGS = {
+  outputDisplayId: null,
+  outputEnabled: true,
+  maxLinesPerSlide: 6,
+  bibleMain: 'KJV',
+  bibleSecond: '',
+  logo: '',
+  theme: {
+    bg: '#0b1a33', bgImage: '', bgDim: 0.35, font: 'Segoe UI', color: '#ffffff', refColor: '#ffd479',
+    shadow: true, uppercase: false, bold: true, maxFont: 100, align: 'center',
+  },
+};
+function getSettings() {
+  const s = readJSON(P.settings(), {});
+  return { ...DEFAULT_SETTINGS, ...s, theme: { ...DEFAULT_SETTINGS.theme, ...(s.theme || {}) } };
+}
+
+// ---------------- songs ----------------
+function getSongs() {
+  let songs = readJSON(P.songs(), null);
+  if (!songs) {
+    songs = readJSON(path.join(__dirname, 'data', 'hymns.json'), []);
+    writeJSON(P.songs(), songs);
+  }
+  return songs;
+}
+function newId() { return crypto.randomBytes(6).toString('hex'); }
+
+function songFromText(text, fallbackTitle) {
+  // Plain text: first line "Title: X" optional; blank lines separate slides.
+  let lines = text.replace(/\r/g, '').split('\n');
+  let title = fallbackTitle, author = '', copyright = '', ccli = '';
+  const meta = /^(title|author|copyright|ccli)\s*:\s*(.*)$/i;
+  while (lines.length && (meta.test(lines[0].trim()) || !lines[0].trim())) {
+    const m = lines.shift().trim().match(meta);
+    if (!m) continue;
+    const k = m[1].toLowerCase();
+    if (k === 'title') title = m[2]; else if (k === 'author') author = m[2];
+    else if (k === 'copyright') copyright = m[2]; else ccli = m[2];
+  }
+  return { id: newId(), title: title || 'Untitled', author, copyright, ccli, lyrics: lines.join('\n').trim() };
+}
+
+// ---------------- bibles ----------------
+const bibleCache = new Map();
+function bibleFiles() {
+  const list = [];
+  const dirs = [path.join(__dirname, 'data', 'bibles'), P.bibles()];
+  for (const d of dirs) {
+    if (!fs.existsSync(d)) continue;
+    for (const f of fs.readdirSync(d)) if (f.endsWith('.json')) list.push(path.join(d, f));
+  }
+  return list;
+}
+let bibleIndex = null;
+function listBibles() {
+  if (bibleIndex) return bibleIndex;
+  bibleIndex = [];
+  for (const f of bibleFiles()) {
+    try {
+      // Read only the header cheaply by loading the file (files are ~4MB; acceptable once)
+      const b = loadBibleFile(f);
+      bibleIndex.push({ id: b.id, name: b.name, language: b.language, license: b.license, file: f, builtIn: f.startsWith(path.join(__dirname, 'data')) });
+    } catch (e) { console.error('Bad bible file', f, e.message); }
+  }
+  return bibleIndex;
+}
+function loadBibleFile(f) {
+  for (const b of bibleCache.values()) if (b.__file === f) return b;
+  const b = JSON.parse(fs.readFileSync(f, 'utf8'));
+  b.__file = f;
+  bibleCache.set(b.id, b);
+  return b;
+}
+function getBible(id) {
+  if (bibleCache.has(id)) return bibleCache.get(id);
+  const info = listBibles().find(x => x.id === id);
+  if (!info) return null;
+  return loadBibleFile(info.file);
+}
+
+// Parse imported Bible files: our JSON, scrollmapper JSON, eBible VPL text, USFM (.usfm/.sfm or a .zip of them)
+function cleanUsfmText(s) {
+  return s
+    .replace(/\\f\s.*?\\f\*/g, '').replace(/\\x\s.*?\\x\*/g, '').replace(/\\fe\s.*?\\fe\*/g, '')
+    .replace(/\\w\s+([^|\\]*?)(\|[^\\]*?)?\\w\*/g, '$1')
+    .replace(/\\\+?[a-z0-9]+\*?/gi, '')
+    .replace(/\s+/g, ' ').trim();
+}
+function parseUsfmBook(text, books) {
+  const idm = text.match(/\\id\s+([0-9A-Z]{3})/);
+  if (!idm) return;
+  const code = idm[1];
+  const bi = Books.BOOKS.findIndex(b => b.code === code);
+  if (bi < 0) return; // skip apocrypha / front matter
+  const chapters = [];
+  let ch = null;
+  let curV = null;
+  const tokens = text.replace(/\r/g, '').split(/(?=\\c\s+\d+)|(?=\\v\s+\d+)/);
+  for (const t of tokens) {
+    let m;
+    if ((m = t.match(/^\\c\s+(\d+)/))) { ch = parseInt(m[1], 10); chapters[ch - 1] = chapters[ch - 1] || []; curV = null; continue; }
+    if ((m = t.match(/^\\v\s+(\d+)(?:-\d+)?\s*([\s\S]*)$/)) && ch) {
+      curV = parseInt(m[1], 10);
+      // Remove headings/section titles that come after the verse text
+      const body = m[2].replace(/\\(s\d?|ms\d?|mr|r|d|sp|cl|qa)\s[^\n]*/g, '');
+      chapters[ch - 1][curV - 1] = cleanUsfmText(body);
+    }
+  }
+  for (let i = 0; i < chapters.length; i++) {
+    chapters[i] = chapters[i] || [];
+    for (let j = 0; j < chapters[i].length; j++) chapters[i][j] = chapters[i][j] || '';
+  }
+  books[bi] = chapters;
+}
+const VPL_CODES = { 'EZE': 'EZK', 'JOE': 'JOL', 'NAH': 'NAM', 'SOL': 'SNG', 'SON': 'SNG', 'PHI': 'PHP', 'JAM': 'JAS', 'MAR': 'MRK', 'JOH': 'JHN' };
+function parseVpl(text, books) {
+  for (const line of text.replace(/\r/g, '').split('\n')) {
+    const m = line.match(/^\s*([0-9A-Z]{3})\s+(\d+):(\d+)\s+(.*)$/);
+    if (!m) continue;
+    const code = VPL_CODES[m[1]] || m[1];
+    const bi = Books.BOOKS.findIndex(b => b.code === code);
+    if (bi < 0) continue;
+    const c = parseInt(m[2], 10), v = parseInt(m[3], 10);
+    books[bi] = books[bi] || [];
+    books[bi][c - 1] = books[bi][c - 1] || [];
+    books[bi][c - 1][v - 1] = m[4].trim();
+  }
+}
+async function importBible(file, meta) {
+  const ext = path.extname(file).toLowerCase();
+  const books = [];
+  if (ext === '.json') {
+    const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (Array.isArray(d.books) && Array.isArray(d.books[0])) books.push(...d.books);
+    else if (Array.isArray(d.books)) {
+      d.books.forEach((b, i) => {
+        const bi = Books.findBook(b.name);
+        books[bi >= 0 ? bi : i] = b.chapters.map(ch => { const a = []; ch.verses.forEach(v => { a[v.verse - 1] = v.text; }); return a; });
+      });
+    } else throw new Error('Unrecognised JSON Bible format.');
+  } else if (ext === '.zip') {
+    const zip = await JSZip.loadAsync(fs.readFileSync(file));
+    for (const name of Object.keys(zip.files)) {
+      if (/\.(usfm|sfm)$/i.test(name)) parseUsfmBook(await zip.files[name].async('string'), books);
+      else if (/vpl\.txt$/i.test(name)) parseVpl(await zip.files[name].async('string'), books);
+    }
+  } else if (ext === '.usfm' || ext === '.sfm') {
+    parseUsfmBook(fs.readFileSync(file, 'utf8'), books);
+  } else if (ext === '.txt') {
+    parseVpl(fs.readFileSync(file, 'utf8'), books);
+  } else throw new Error('Unsupported file type ' + ext);
+  const count = books.filter(Boolean).length;
+  if (!count) throw new Error('No Bible books were found in that file.');
+  for (let i = 0; i < 66; i++) {
+    books[i] = books[i] || [];
+    for (let c = 0; c < books[i].length; c++) {
+      books[i][c] = books[i][c] || [];
+      for (let v = 0; v < books[i][c].length; v++) books[i][c][v] = (books[i][c][v] || '').replace(/\s+/g, ' ').trim();
+    }
+  }
+  const id = (meta.id || path.basename(file, ext)).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20) || 'BIBLE';
+  const out = { id, name: meta.name || id, language: meta.language || 'English', license: meta.license || '', books };
+  fs.mkdirSync(P.bibles(), { recursive: true });
+  writeJSON(path.join(P.bibles(), id + '.json'), out);
+  bibleCache.delete(id);
+  bibleIndex = null;
+  return { id, books: count };
+}
+
+// ---------------- presentations ----------------
+function findLibreOffice() {
+  const cands = process.platform === 'win32'
+    ? [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean).map(p => path.join(p, 'LibreOffice', 'program', 'soffice.exe'))
+    : ['/usr/bin/soffice', '/usr/local/bin/soffice', '/Applications/LibreOffice.app/Contents/MacOS/soffice'];
+  return cands.find(c => fs.existsSync(c)) || null;
+}
+function psScriptPath() {
+  return path.join(__dirname, 'scripts', 'pptx-export.ps1').replace('app.asar', 'app.asar.unpacked');
+}
+async function pptxText(file) {
+  const zip = await JSZip.loadAsync(fs.readFileSync(file));
+  const names = Object.keys(zip.files).filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n))
+    .sort((a, b) => parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]));
+  const slides = [];
+  for (const n of names) {
+    const xml = await zip.files[n].async('string');
+    const paras = xml.split(/<a:p>|<a:p /).slice(1).map(p => (p.match(/<a:t>([^<]*)<\/a:t>/g) || []).map(t => t.replace(/<\/?a:t>/g, '')).join(''));
+    const text = paras.join('\n').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/\n{2,}/g, '\n').trim();
+    slides.push({ type: 'text', text });
+  }
+  return slides;
+}
+function listPngs(dir) {
+  return fs.readdirSync(dir).filter(f => /^slide-\d+\.png$/.test(f)).sort().map(f => path.join(dir, f));
+}
+async function openPresentation(file) {
+  const ext = path.extname(file).toLowerCase();
+  const title = path.basename(file);
+  if (['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp'].includes(ext)) {
+    return { title, kind: 'images', slides: [{ type: 'image', src: file }] };
+  }
+  const st = fs.statSync(file);
+  const key = crypto.createHash('sha1').update(file + '|' + st.size + '|' + st.mtimeMs).digest('hex').slice(0, 16);
+  const dir = path.join(P.cache(), key);
+  fs.mkdirSync(dir, { recursive: true });
+  const cached = listPngs(dir);
+  if (cached.length && fs.existsSync(path.join(dir, 'done'))) {
+    return { title, kind: 'images', slides: cached.map(src => ({ type: 'image', src })) };
+  }
+  if (ext === '.pdf') return { title, kind: 'pdf', pdf: file, cacheDir: dir };
+  if (!['.ppt', '.pptx', '.pps', '.ppsx', '.odp', '.key'].includes(ext)) throw new Error('Unsupported file type: ' + ext);
+
+  const notes = [];
+  // 1) Microsoft PowerPoint (best quality) on Windows
+  if (process.platform === 'win32') {
+    const r = await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', psScriptPath(), '-In', file, '-Out', dir]);
+    const pngs = listPngs(dir);
+    if (r.ok && pngs.length) {
+      fs.writeFileSync(path.join(dir, 'done'), '1');
+      return { title, kind: 'images', slides: pngs.map(src => ({ type: 'image', src })), via: 'PowerPoint' };
+    }
+    notes.push('PowerPoint not available' + (r.stderr ? ': ' + r.stderr.split('\n')[0] : ''));
+  }
+  // 2) LibreOffice (free) -> PDF, rendered by the app
+  const soffice = findLibreOffice();
+  if (soffice) {
+    const r = await run(soffice, ['--headless', '--convert-to', 'pdf', '--outdir', dir, file]);
+    const pdf = path.join(dir, path.basename(file, ext) + '.pdf');
+    if (r.ok && fs.existsSync(pdf)) return { title, kind: 'pdf', pdf, cacheDir: dir, via: 'LibreOffice' };
+    notes.push('LibreOffice conversion failed');
+  }
+  // 3) Text only fallback
+  if (ext === '.pptx' || ext === '.ppsx') {
+    const slides = await pptxText(file);
+    return { title, kind: 'text', slides, warning: 'Showing text only. Install Microsoft PowerPoint or the free LibreOffice to show slides with their pictures and design.' };
+  }
+  throw new Error('This file needs Microsoft PowerPoint or LibreOffice installed to open. ' + notes.join('; '));
+}
+
+// ---------------- windows ----------------
+function pickOutputDisplay() {
+  const s = getSettings();
+  const displays = screen.getAllDisplays();
+  const primary = screen.getPrimaryDisplay();
+  let d = displays.find(x => x.id === s.outputDisplayId);
+  if (!d) d = displays.find(x => x.id !== primary.id);
+  return { display: d || primary, external: !!d && d.id !== primary.id };
+}
+function createOutput() {
+  if (outputWin && !outputWin.isDestroyed()) return positionOutput();
+  const { display, external } = pickOutputDisplay();
+  outputWin = new BrowserWindow({
+    x: display.bounds.x + (external ? 0 : 60), y: display.bounds.y + (external ? 0 : 60),
+    width: external ? display.bounds.width : 960, height: external ? display.bounds.height : 540,
+    frame: !external, fullscreen: external, backgroundColor: '#000000', title: 'Church Presenter - Projector',
+    autoHideMenuBar: true, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
+  });
+  outputWin.setMenuBarVisibility(false);
+  outputWin.loadFile(path.join(__dirname, 'src', 'output.html'));
+  outputWin.once('ready-to-show', () => { outputWin.showInactive(); if (operatorWin) operatorWin.focus(); });
+  outputWin.webContents.on('did-finish-load', () => { if (lastOutputState) outputWin.webContents.send('output:state', lastOutputState); });
+  outputWin.on('closed', () => { outputWin = null; sendOperator('output:status', outputStatus()); });
+  sendOperator('output:status', outputStatus());
+}
+function positionOutput() {
+  if (!outputWin || outputWin.isDestroyed()) return;
+  const { display, external } = pickOutputDisplay();
+  outputWin.setFullScreen(false);
+  if (external) {
+    outputWin.setBounds(display.bounds);
+    outputWin.setFullScreen(true);
+  } else {
+    outputWin.setBounds({ x: display.bounds.x + 60, y: display.bounds.y + 60, width: 960, height: 540 });
+  }
+  sendOperator('output:status', outputStatus());
+}
+function outputStatus() {
+  const { display, external } = pickOutputDisplay();
+  return {
+    open: !!(outputWin && !outputWin.isDestroyed()),
+    external,
+    displayId: display.id,
+    displays: screen.getAllDisplays().map((d, i) => ({ id: d.id, label: `Screen ${i + 1} (${d.size.width}x${d.size.height})${d.id === screen.getPrimaryDisplay().id ? ' - main' : ''}` })),
+  };
+}
+function sendOperator(ch, data) { if (operatorWin && !operatorWin.isDestroyed()) operatorWin.webContents.send(ch, data); }
+
+function createOperator() {
+  operatorWin = new BrowserWindow({
+    width: 1400, height: 860, minWidth: 1100, minHeight: 650, backgroundColor: '#14161a', title: 'Church Presenter',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
+  });
+  operatorWin.maximize();
+  operatorWin.loadFile(path.join(__dirname, 'src', 'operator.html'));
+  operatorWin.on('closed', () => { operatorWin = null; if (outputWin) outputWin.close(); app.quit(); });
+}
+
+// ---------------- IPC ----------------
+function registerIpc() {
+  ipcMain.handle('settings:get', () => getSettings());
+  ipcMain.handle('settings:set', (e, s) => {
+    const cur = getSettings();
+    const next = { ...cur, ...s, theme: { ...cur.theme, ...(s.theme || {}) } };
+    writeJSON(P.settings(), next);
+    if ('outputDisplayId' in s) positionOutput();
+    return next;
+  });
+
+  ipcMain.handle('songs:list', () => getSongs());
+  ipcMain.handle('songs:save', (e, song) => {
+    const songs = getSongs();
+    if (!song.id) song.id = newId();
+    const i = songs.findIndex(s => s.id === song.id);
+    if (i >= 0) songs[i] = song; else songs.push(song);
+    writeJSON(P.songs(), songs);
+    return song;
+  });
+  ipcMain.handle('songs:delete', (e, id) => { writeJSON(P.songs(), getSongs().filter(s => s.id !== id)); return true; });
+  ipcMain.handle('songs:import', async () => {
+    const r = await dialog.showOpenDialog(operatorWin, { title: 'Import songs', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Song files', extensions: ['txt', 'json'] }] });
+    if (r.canceled) return 0;
+    const songs = getSongs();
+    let n = 0;
+    for (const f of r.filePaths) {
+      if (f.toLowerCase().endsWith('.json')) {
+        const d = readJSON(f, []);
+        for (const s of (Array.isArray(d) ? d : [d])) if (s && s.lyrics) { songs.push({ ...s, id: newId() }); n++; }
+      } else {
+        // One file can hold many songs separated by a line of --- (each starting with "Title: ...")
+        const parts = fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n\s*-{3,}\s*\r?\n/);
+        for (const part of parts) {
+          if (!part.trim()) continue;
+          songs.push(songFromText(part, parts.length > 1 ? 'Untitled' : path.basename(f, path.extname(f)))); n++;
+        }
+      }
+    }
+    writeJSON(P.songs(), songs);
+    return n;
+  });
+  ipcMain.handle('songs:export', async () => {
+    const r = await dialog.showSaveDialog(operatorWin, { title: 'Back up songs', defaultPath: 'songs-backup.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (r.canceled) return false;
+    writeJSON(r.filePath, getSongs());
+    return true;
+  });
+
+  ipcMain.handle('bible:list', () => listBibles().map(({ file, ...x }) => x));
+  ipcMain.handle('bible:structure', (e, id) => {
+    const b = getBible(id); if (!b) return null;
+    return b.books.map(chs => chs.map(c => c.length));
+  });
+  ipcMain.handle('bible:chapter', (e, id, book, ch) => {
+    const b = getBible(id); if (!b) return null;
+    return (b.books[book] || [])[ch - 1] || null;
+  });
+  ipcMain.handle('bible:search', (e, id, q, limit = 200) => {
+    const b = getBible(id); if (!b) return [];
+    const words = Books.norm(q).split(' ').filter(Boolean);
+    if (!words.length) return [];
+    const res = [];
+    for (let bi = 0; bi < b.books.length && res.length < limit; bi++) {
+      const chs = b.books[bi];
+      for (let c = 0; c < chs.length && res.length < limit; c++) {
+        for (let v = 0; v < chs[c].length; v++) {
+          const t = Books.norm(chs[c][v]);
+          if (words.every(w => t.includes(w))) { res.push({ book: bi, chapter: c + 1, verse: v + 1, text: chs[c][v] }); if (res.length >= limit) break; }
+        }
+      }
+    }
+    return res;
+  });
+  ipcMain.handle('bible:pickFile', async () => {
+    const r = await dialog.showOpenDialog(operatorWin, { title: 'Choose a Bible file', properties: ['openFile'], filters: [{ name: 'Bible files', extensions: ['zip', 'usfm', 'sfm', 'txt', 'json'] }] });
+    return r.canceled ? null : r.filePaths[0];
+  });
+  ipcMain.handle('bible:import', async (e, file, meta) => importBible(file, meta));
+  ipcMain.handle('bible:delete', (e, id) => {
+    const info = listBibles().find(x => x.id === id);
+    if (!info || info.builtIn) return false;
+    fs.unlinkSync(info.file); bibleCache.delete(id); bibleIndex = null; return true;
+  });
+
+  ipcMain.handle('media:pick', async () => {
+    const r = await dialog.showOpenDialog(operatorWin, {
+      title: 'Open presentation', properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Presentations, PDFs and pictures', extensions: ['pptx', 'ppt', 'ppsx', 'pps', 'odp', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'] }],
+    });
+    return r.canceled ? [] : r.filePaths;
+  });
+  ipcMain.handle('media:open', async (e, file) => openPresentation(file));
+  ipcMain.handle('media:savePages', (e, dir, pages) => {
+    const out = pages.map((dataUrl, i) => {
+      const f = path.join(dir, 'slide-' + String(i + 1).padStart(3, '0') + '.png');
+      fs.writeFileSync(f, Buffer.from(dataUrl.split(',')[1], 'base64'));
+      return f;
+    });
+    fs.writeFileSync(path.join(dir, 'done'), '1');
+    return out;
+  });
+  ipcMain.handle('open:url', (e, url) => { if (/^https:\/\/ebible\.org\//.test(url)) shell.openExternal(url); });
+  ipcMain.handle('media:openExternal', (e, file) => shell.openPath(file));
+  ipcMain.handle('media:pickImage', async () => {
+    const r = await dialog.showOpenDialog(operatorWin, { title: 'Choose picture', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'] }] });
+    return r.canceled ? null : r.filePaths[0];
+  });
+
+  ipcMain.handle('service:save', async (e, data) => {
+    const r = await dialog.showSaveDialog(operatorWin, { title: 'Save service', defaultPath: 'Sunday Service.church.json', filters: [{ name: 'Service', extensions: ['json'] }] });
+    if (r.canceled) return false;
+    writeJSON(r.filePath, data); return true;
+  });
+  ipcMain.handle('service:open', async () => {
+    const r = await dialog.showOpenDialog(operatorWin, { title: 'Open service', properties: ['openFile'], filters: [{ name: 'Service', extensions: ['json'] }] });
+    return r.canceled ? null : readJSON(r.filePaths[0], null);
+  });
+
+  ipcMain.on('output:state', (e, state) => {
+    lastOutputState = state;
+    if (outputWin && !outputWin.isDestroyed()) outputWin.webContents.send('output:state', state);
+  });
+  ipcMain.handle('output:status', () => outputStatus());
+  ipcMain.handle('output:toggle', (e, on) => {
+    if (on) createOutput(); else if (outputWin) outputWin.close();
+    return outputStatus();
+  });
+  ipcMain.on('output:key', (e, key) => sendOperator('output:key', key));
+}
+
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
+  registerIpc();
+  createOperator();
+  if (getSettings().outputEnabled) createOutput();
+  const refresh = () => { positionOutput(); sendOperator('output:status', outputStatus()); };
+  screen.on('display-added', refresh);
+  screen.on('display-removed', refresh);
+});
+app.on('window-all-closed', () => app.quit());

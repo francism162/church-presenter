@@ -1,0 +1,75 @@
+{
+  "name": "church-presenter",
+  "productName": "Church Presenter",
+  "version": "1.0.0",
+  "description": "Lyrics, Bible verses and PowerPoint presentations for church services",
+  "main": "main.js",
+  "author": "Church Presenter",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "org.church.presenter",
+    "productName": "Church Presenter",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**",
+      "data/**",
+      "scripts/*.ps1",
+      "package.json",
+      "!node_modules/@napi-rs/**",
+      "!node_modules/pdfjs-dist/legacy/**",
+      "!node_modules/pdfjs-dist/image_decoders/**",
+      "!node_modules/pdfjs-dist/types/**",
+      "!node_modules/pdfjs-dist/web/**",
+      "!**/*.map"
+    ],
+    "asarUnpack": [
+      "scripts/*.ps1"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false,
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "artifactName": "ChurchPresenter-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "ChurchPresenter-Portable-${version}.exe"
+    },
+    "directories": {
+      "output": "dist"
+    },
+    "afterPack": "build/afterPack.js"
+  },
+  "dependencies": {
+    "jszip": "^3.10.2",
+    "pdfjs-dist": "^5.7.284"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "png-to-ico": "^3.0.2",
+    "resedit": "^2.0.3"
+  }
+}

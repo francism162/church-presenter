@@ -1,0 +1,20 @@
+[
+ {
+  "id": "sample-doxology",
+  "title": "Doxology",
+  "author": "Thomas Ken (1674)",
+  "copyright": "Public domain",
+  "ccli": "",
+  "repeatChorus": true,
+  "lyrics": "Praise God, from whom all blessings flow\nPraise Him, all creatures here below\nPraise Him above, ye heavenly host\nPraise Father, Son, and Holy Ghost\n\nAmen"
+ },
+ {
+  "id": "sample-howto",
+  "title": "(Sample) How to add your songs",
+  "author": "",
+  "copyright": "",
+  "ccli": "",
+  "repeatChorus": true,
+  "lyrics": "[Verse 1]\nType or paste the first part of the song here\nEach empty line starts a new slide\n\n[Chorus]\nLabel the chorus once with [Chorus]\nIt repeats after every verse automatically\n\n[Verse 2]\nOr click Import to load .txt song files\nOne song per file, the file name becomes the title"
+ }
+]
