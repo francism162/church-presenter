@@ -3,6 +3,8 @@ const path = require('path');
 const fs = require('fs');
 exports.default = async function (ctx) {
   if (ctx.electronPlatformName !== 'win32') return;
+  // WebGPU shader compiler: not used by this app, removing it keeps the download under 100 MB
+  for (const f of ['dxcompiler.dll', 'dxil.dll']) { const p = path.join(ctx.appOutDir, f); if (fs.existsSync(p)) fs.unlinkSync(p); }
   const ResEdit = await import('resedit');
   const pngToIco = (await import('png-to-ico')).default;
   const exe = path.join(ctx.appOutDir, ctx.packager.appInfo.productFilename + '.exe');
