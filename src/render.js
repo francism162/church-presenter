@@ -30,38 +30,82 @@
     if (!stage._layers) {
       stage.innerHTML = '';
       const bg = el('div', 'bglayer'), dim = el('div', 'dim'), fg = el('div', 'fg');
-      stage.append(bg, dim, fg);
-      stage._layers = { bg, dim, fg };
+      const logo = el('div', 'logolayer'), black = el('div', 'blackout');
+      const logoBg = el('div', 'bglayer'), logoDim = el('div', 'dim');
+      logo.append(logoBg, logoDim);
+      stage.append(bg, dim, fg, logo, black);
+      stage._layers = { bg, dim, fg, logo, logoBg, logoDim, black };
     }
     return stage._layers;
   }
 
+  // Draws a state on a 1920x1080 stage.
+  // Black / Clear / Logo fade in and out; the background keeps running underneath.
+  // state.static = true draws a still picture (used for the small slides, to keep the laptop fast).
   function render(stage, state) {
     const L = layers(stage);
     const theme = (state && state.theme) || {};
     const mode = state ? state.mode : 'clear';
     const slide = state && state.slide;
-    L.fg.innerHTML = '';
+    const isStatic = !!(state && state.static);
+    stage.classList.toggle('static', isStatic);
     stage.style.background = '#000';
-    const hideBg = mode === 'black' || mode === 'logo' || (slide && slide.type === 'image' && mode !== 'clear');
-    L.bg.style.display = hideBg ? 'none' : '';
-    L.dim.style.display = hideBg ? 'none' : '';
-    if (!hideBg) {
-      if (window.Backgrounds) window.Backgrounds.mount(L.bg, theme, fileUrl);
-      L.dim.style.opacity = theme.bgDim ?? 0;
-    }
-    // Pause videos that are hidden
-    const vid = L.bg.querySelector('video'); if (vid) { if (hideBg) vid.pause(); else vid.play().catch(() => {}); }
+    if (window.Backgrounds) window.Backgrounds.mount(L.bg, theme, fileUrl, isStatic);
+    L.dim.style.opacity = theme.bgDim ?? 0;
 
-    if (mode === 'black') return;
-    if (mode === 'logo') {
-      if (state.logo) { const img = el('img', 'logo'); img.src = fileUrl(state.logo); L.fg.appendChild(img); }
+    // Logo layer with its own background
+    const lt = (state && state.logoTheme) || { background: 'solid', bg: '#000000' };
+    const logoKey = JSON.stringify([state && state.logo, lt.background, lt.bg, lt.bgImage, lt.bgVideo, lt.bgDim, lt.logoSize]);
+    if (mode === 'logo' && L.logo.dataset.key !== logoKey) {
+      L.logo.dataset.key = logoKey;
+      if (window.Backgrounds) window.Backgrounds.mount(L.logoBg, lt, fileUrl, isStatic);
+      L.logoDim.style.opacity = lt.bgDim ?? 0;
+      L.logo.querySelectorAll('img').forEach(i => i.remove());
+      if (state.logo) {
+        const img = el('img', 'logo'); img.src = fileUrl(state.logo);
+        const sz = lt.logoSize || 70;
+        img.style.inset = `${(100 - sz) / 2}%`; img.style.width = sz + '%'; img.style.height = sz + '%';
+        L.logo.appendChild(img);
+      }
+    }
+    L.logo.style.opacity = mode === 'logo' ? 1 : 0;
+    L.black.style.opacity = mode === 'black' ? 1 : 0;
+
+    // Text / picture layer: rebuilt only when the slide changes; Clear just fades it out
+    const show = mode === 'normal' && slide;
+    L.fg.style.opacity = show ? 1 : 0;
+    if (!show && mode !== 'clear') { /* keep whatever is there under the black/logo cover */ }
+    if (!show) {
+      if (!slide && mode === 'normal') { L.fg.innerHTML = ''; stage._fgKey = ''; }
       return;
     }
-    if (mode === 'clear' || !slide) return;
+    const key = JSON.stringify([slide, theme.font, theme.color, theme.refColor, theme.bold, theme.uppercase, theme.shadow, theme.maxFont, theme.align, theme.verseNumbers]);
+    if (stage._fgKey === key) return;
+    stage._fgKey = key;
+    L.fg.innerHTML = '';
+    L.fg.classList.toggle('imgslide', slide.type === 'image');
 
     if (slide.type === 'image') {
       const img = el('img', 'full'); img.src = fileUrl(slide.src); L.fg.appendChild(img);
+      return;
+    }
+
+    // Title / service slide: big main text, optional heading above and smaller line below
+    if (slide.kind === 'card') {
+      const wrap = el('div', 'textwrap cardslide');
+      wrap.style.fontFamily = `"${theme.font || 'Segoe UI'}", "Segoe UI", Arial, sans-serif`;
+      wrap.style.color = theme.color || '#fff';
+      wrap.style.textAlign = theme.align || 'center';
+      if (theme.shadow !== false) wrap.classList.add('shadow');
+      L.fg.appendChild(wrap);
+      if (slide.heading) { const h = el('div', 'cardhead', slide.heading); h.style.color = theme.refColor || '#ffd479'; wrap.appendChild(h); }
+      const area = el('div', 'area'), box = el('div', 'box');
+      box.textContent = theme.uppercase ? (slide.text || '').toUpperCase() : (slide.text || '');
+      box.style.fontWeight = theme.bold ? '700' : '400';
+      area.appendChild(box); wrap.appendChild(area);
+      if (slide.sub) { const sb = el('div', 'cardsub', slide.sub); sb.style.color = slide.plainSub ? (theme.color || '#fff') : (theme.refColor || '#ffd479'); if (slide.plainSub) sb.style.opacity = '.85'; wrap.appendChild(sb); }
+      const big = (theme.maxFont || 100) * (slide.big ? 1.35 : 1);
+      fit(box, big, 16);
       return;
     }
 

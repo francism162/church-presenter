@@ -1,5 +1,13 @@
 .stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #000; transform-origin: 0 0; }
-.stage .bglayer, .stage .dim, .stage .fg { position: absolute; inset: 0; overflow: hidden; }
+.stage .bglayer, .stage .dim, .stage .fg, .stage .logolayer, .stage .blackout { position: absolute; inset: 0; overflow: hidden; }
+.stage .fg.imgslide { background: #000; }
+.stage .logolayer { opacity: 0; background: #000; }
+.stage .blackout { background: #000; opacity: 0; pointer-events: none; }
+.stage .fg, .stage .logolayer, .stage .blackout { transition: opacity .6s ease; }
+.stage.static .fg, .stage.static .logolayer, .stage.static .blackout { transition: none; }
+.stage.static .bglayer * { animation: none !important; }
+.stage .cardslide .cardhead { flex: none; font-size: 70px; font-weight: 700; text-align: center; margin-bottom: 10px; letter-spacing: 1px; }
+.stage .cardslide .cardsub { flex: none; font-size: 50px; text-align: center; margin-top: 14px; white-space: pre-wrap; line-height: 1.25; }
 .stage .dim { background: #000; pointer-events: none; }
 .stage img.full { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .stage img.logo { position: absolute; inset: 15%; width: 70%; height: 70%; object-fit: contain; }

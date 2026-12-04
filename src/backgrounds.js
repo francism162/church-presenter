@@ -104,8 +104,8 @@
     return [theme.background, theme.bg, theme.bgImage, theme.bgVideo].join('|');
   }
   // Mount (or keep) the background into a layer element.
-  function mount(layer, theme, fileUrl) {
-    const sig = signature(theme);
+  function mount(layer, theme, fileUrl, still) {
+    const sig = signature(theme) + (still ? '|still' : '');
     if (layer.dataset.sig === sig) return;
     layer.dataset.sig = sig;
     layer.innerHTML = '';
@@ -115,9 +115,9 @@
       layer.appendChild(div('bg-cover', `background-image:url("${fileUrl(theme.bgImage)}");`));
     } else if (id === 'video' && theme.bgVideo) {
       const v = document.createElement('video');
-      v.className = 'bg-video'; v.src = fileUrl(theme.bgVideo); v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true;
+      v.className = 'bg-video'; v.src = fileUrl(theme.bgVideo); v.muted = true; v.loop = true; v.playsInline = true;
+      if (still) { v.preload = 'metadata'; v.currentTime = 1; } else { v.autoplay = true; v.play().catch(() => {}); }
       layer.appendChild(v);
-      v.play().catch(() => {});
     } else {
       const b = BY_ID[id];
       if (b && b.draw) b.draw(layer); else layer.style.background = theme.bg || '#000';

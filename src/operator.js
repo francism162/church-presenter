@@ -15,6 +15,9 @@ const S = {
   media: [],              // opened presentations [{title, path, slides}]
   service: [],
   bibleBook: 42, bibleChapter: 3,
+  library: { items: [] }, // PPT folders (saved)
+  libSel: null,           // selected node id in the PPT tab
+  selectedPPT: null,      // selected PPT file node (for the PR button)
 };
 
 // ---------------------------------------------------------------- utils
@@ -35,7 +38,7 @@ function curTheme() { return (S.live && S.live.theme) || S.lastTheme || S.settin
 function outputState() {
   let slide = S.live && S.liveIndex >= 0 ? S.live.slides[S.liveIndex] : null;
   if (S.multi && S.multi.item === S.live) slide = S.multi.slide;
-  return { mode: S.mode === 'normal' && !slide ? 'clear' : S.mode, slide, theme: curTheme(), logo: S.settings.logo };
+  return { mode: S.mode === 'normal' && !slide ? 'clear' : S.mode, slide, theme: curTheme(), logo: S.settings.logo, logoTheme: S.settings.logoTheme };
 }
 function pushOutput() {
   const st = outputState();
@@ -43,7 +46,8 @@ function pushOutput() {
   SlideRender.render($('#liveStage'), st);
   const nextIdx = S.multi && S.multi.item === S.live ? Math.max(...S.multi.idx) + 1 : S.liveIndex + 1;
   const next = S.live && S.live.slides[nextIdx];
-  SlideRender.render($('#nextStage'), next ? { mode: 'normal', slide: next, theme: curTheme() } : { mode: 'clear', theme: curTheme() });
+  const nextTheme = next ? S.live.theme : curTheme();
+  SlideRender.render($('#nextStage'), next ? { mode: 'normal', slide: next, theme: nextTheme, static: true } : { mode: 'clear', theme: nextTheme, static: true });
   $('#btnBlack').classList.toggle('active', S.mode === 'black');
   $('#btnClear').classList.toggle('active', S.mode === 'clear' && !!S.live);
   $('#btnLogo').classList.toggle('active', S.mode === 'logo');
@@ -135,6 +139,10 @@ function showItem(item) {
     c.appendChild(lab);
     if (sl.type === 'image') {
       const img = document.createElement('img'); img.loading = 'lazy'; img.src = SlideRender.fileUrl(sl.src); c.appendChild(img);
+    } else if (sl.kind === 'card') {
+      const pv = document.createElement('div'); pv.className = 'tpv fit';
+      const st = document.createElement('div'); st.className = 'stage'; pv.appendChild(st); c.appendChild(pv);
+      requestAnimationFrame(() => { st.style.transform = `scale(${pv.clientWidth / 1920})`; SlideRender.render(st, { mode: 'normal', slide: sl, theme: item.theme, static: true }); });
     } else {
       const t = document.createElement('div'); t.className = 'txt';
       if (sl.verseNums) t.innerHTML = sl.verseNums.map(v => (v.n != null ? `<span class="vn">${v.n}</span>` : '') + esc(v.text)).join(' ');
@@ -159,6 +167,7 @@ function renderSongGroups(item, box) {
   item.groups.forEach(g => {
     const row = document.createElement('div'); row.className = 'sgroup';
     seen[g.name] = (seen[g.name] || 0) + 1;
+    if (g.title) row.classList.add('title');
     row.innerHTML = `<div class="sghead">${esc(g.name)}${seen[g.name] > 1 ? `<span class="sgn">again (${seen[g.name]})</span>` : ''}${g.empty ? '<span class="sgn">no words yet</span>' : ''}${g.instrumental ? '<span class="sgn">music only</span>' : ''}</div>`;
     const wrap = document.createElement('div'); wrap.className = 'sgslides';
     for (let i = g.start; i < g.start + g.count; i++) {
@@ -168,11 +177,11 @@ function renderSongGroups(item, box) {
       const st = document.createElement('div'); st.className = 'stage'; pv.appendChild(st);
       c.appendChild(pv);
       const lab = document.createElement('div'); lab.className = 'lab';
-      lab.innerHTML = `<span>${esc(g.count > 1 ? `${i - g.start + 1} of ${g.count}` : (sl.instrumental ? 'Instrumental' : ''))}</span><span>${i + 1}</span>`;
+      lab.innerHTML = `<span>${esc(g.count > 1 ? `${i - g.start + 1} of ${g.count}` : (sl.instrumental ? 'Instrumental' : (g.title ? 'Title' : '')))}</span><span>${i + 1}</span>`;
       c.appendChild(lab);
       c.onclick = () => goLive(item, i);
       wrap.appendChild(c);
-      SlideRender.render(st, { mode: 'normal', slide: sl, theme: item.theme });
+      SlideRender.render(st, { mode: 'normal', slide: sl, theme: item.theme, static: true });
     }
     row.appendChild(wrap);
     box.appendChild(row);
@@ -229,6 +238,9 @@ function songSlides(song, theme, mode) {
   const order = mode === 'free' ? SongModel.freeOrder(song) : SongModel.songOrder(song);
   const slides = [], groups = [];
   const cache = {};
+  // Title slide: always first (song title, author underneath)
+  groups.push({ name: 'Title', start: 0, count: 1, title: true });
+  slides.push({ type: 'text', kind: 'card', section: 'Title', label: 'Title', text: song.title || '', sub: song.author || '', big: true, plainSub: true });
   order.forEach(sec => {
     const instrumental = SongModel.typeOf(sec.name) === 'Instrumental';
     const parts = instrumental ? [''] : (cache[sec.name] ||= splitSection(sec.text, theme));
@@ -236,7 +248,7 @@ function songSlides(song, theme, mode) {
     groups.push({ name: sec.name, start: slides.length, count: list.length, instrumental, empty: !instrumental && !parts.length });
     list.forEach((t, k) => slides.push({ type: 'text', kind: 'song', section: sec.name, label: sec.name + (list.length > 1 ? ` (${k + 1}/${list.length})` : ''), text: t, instrumental: instrumental || !t }));
   });
-  const first = slides.find(s => s.text);
+  const first = slides.find(s => s.kind === 'song' && s.text);
   if (first && (song.copyright || song.ccli)) {
     first.footer = [song.title, song.author, song.copyright, song.ccli ? 'CCLI #' + song.ccli : ''].filter(Boolean).join('  •  ');
   }
@@ -331,12 +343,14 @@ let editingSong = null;
 let ED = null;
 let uidN = 0;
 function edRenameAll() {
-  SongModel.nameSections(ED.sections);
+  SongModel.nameSections(ED.sections);   // keeps each part's number; only closes gaps
 }
+function edNextNum(type) { return Math.max(0, ...ED.sections.filter(x => x.type === type).map(x => x.num || 0)) + 1; }
+function edMap(list) { return list.map(x => ({ uid: ++uidN, type: SongModel.typeOf(x.name), num: SongModel.parseLabel(x.name)[1], text: x.text || '', oldName: x.name })); }
 function openSongEditor(song) {
   editingSong = song || null;
   const s = song ? SongModel.ensureSections(song) : { sections: [], arrangement: [] };
-  ED = { sections: s.sections.map(x => ({ uid: ++uidN, type: SongModel.typeOf(x.name), text: x.text || '', oldName: x.name })), arr: [] };
+  ED = { sections: edMap(s.sections), arr: [] };
   edRenameAll();
   ED.arr = (s.arrangement || []).map(n => (ED.sections.find(x => x.oldName === n) || {}).uid).filter(Boolean);
   $('#songModalTitle').textContent = song ? 'Edit song' : 'New song';
@@ -347,7 +361,7 @@ function openSongEditor(song) {
   $('#sBubbles').innerHTML = '';
   SongModel.TYPES.forEach(t => {
     const b = document.createElement('button'); b.className = 'bubble' + (t === 'Instrumental' ? ' inst' : ''); b.textContent = '+ ' + t;
-    b.onclick = () => { ED.sections.push({ uid: ++uidN, type: t, text: '' }); edRenameAll(); renderEditor(true); };
+    b.onclick = () => { ED.sections.push({ uid: ++uidN, type: t, num: edNextNum(t), text: '' }); edRenameAll(); renderEditor(true); };
     $('#sBubbles').appendChild(b);
   });
   renderEditor();
@@ -359,7 +373,8 @@ function renderEditor(focusLast) {
   if (!ED.sections.length) box.innerHTML = '<div class="empty">This song has no parts yet. Click a bubble above (Verse, Chorus…) to add one, or use “📋 Paste whole song”.</div>';
   ED.sections.forEach(sec => {
     const d = document.createElement('div'); d.className = 'sec';
-    d.innerHTML = `<div class="sechead"><b>${esc(sec.name)}</b><span class="x" title="Delete this part">✕</span></div>`;
+    d.innerHTML = `<div class="sechead" title="Drag to move this box"><span class="grip">⠿</span><b>${esc(sec.name)}</b><span class="x" title="Delete this part">✕</span></div>`;
+    edDraggable(d, sec);
     d.querySelector('.x').onclick = () => {
       if (sec.text.trim() && !confirm(`Delete ${sec.name}?`)) return;
       ED.sections = ED.sections.filter(x => x !== sec);
@@ -380,6 +395,36 @@ function renderEditor(focusLast) {
   });
   if (focusLast) { const tas = box.querySelectorAll('textarea'); const last = box.lastElementChild; last && last.scrollIntoView({ block: 'nearest' }); if (ED.sections[ED.sections.length - 1].type !== 'Instrumental' && tas.length) tas[tas.length - 1].focus(); }
   renderArrangement();
+}
+// Boxes can be moved with the mouse (by their title bar). This only tidies the editor:
+// the song still plays in its Arrangement order.
+let edDrag = null;
+function edDraggable(d, sec) {
+  const head = d.querySelector('.sechead');
+  head.onmousedown = (e) => { if (!e.target.classList.contains('x')) d.draggable = true; };
+  d.onmouseup = () => { d.draggable = false; };
+  d.ondragstart = (e) => { edDrag = sec; d.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/x-section', String(sec.uid)); };
+  d.ondragend = () => { d.draggable = false; edDrag = null; d.classList.remove('dragging'); $$('#sSections .sec').forEach(x => x.classList.remove('dropbefore', 'dropafter')); };
+  d.ondragover = (e) => {
+    if (!edDrag || edDrag === sec) return;
+    e.preventDefault(); e.stopPropagation();
+    const r = d.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
+    d.classList.toggle('dropafter', after); d.classList.toggle('dropbefore', !after);
+  };
+  d.ondragleave = () => d.classList.remove('dropbefore', 'dropafter');
+  d.ondrop = (e) => {
+    if (!edDrag || edDrag === sec) return;
+    e.preventDefault(); e.stopPropagation();
+    const r = d.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
+    // With no arrangement the song plays in box order, so keep the current order as its arrangement first
+    if (!ED.arr.length && ED.sections.length > 1) { ED.arr = ED.sections.map(x => x.uid); toast('The play order was kept in the Arrangement below, so moving boxes does not change the song.'); }
+    const moving = edDrag;
+    ED.sections = ED.sections.filter(x => x !== moving);
+    let at = ED.sections.indexOf(sec) + (after ? 1 : 0);
+    ED.sections.splice(at, 0, moving);
+    edDrag = null;
+    renderEditor();
+  };
 }
 function renderArrangement() {
   const add = $('#sArrAdd'); add.innerHTML = '';
@@ -410,7 +455,7 @@ function renderArrangement() {
 }
 function applyPaste() {
   const r = SongModel.fromText(tidyLyrics($('#sPaste').value));
-  ED.sections = r.sections.map(x => ({ uid: ++uidN, type: SongModel.typeOf(x.name), text: x.text, oldName: x.name }));
+  ED.sections = edMap(r.sections);
   edRenameAll();
   ED.arr = r.arrangement.map(n => (ED.sections.find(x => x.oldName === n) || {}).uid).filter(Boolean);
   $('#sPastePanel').classList.add('hidden');
@@ -618,6 +663,8 @@ async function openMedia(file) {
     const item = { title: r.title, sub: r.warning || (r.via ? `Opened with ${r.via}` : ''), kind: 'media', slides, theme: S.settings.bibleTheme, source: { type: 'media', path: file, title: r.title }, path: file };
     const ex = S.media.findIndex(m => m.path === file);
     if (ex >= 0) S.media[ex] = item; else S.media.push(item);
+    const node = libAddFile(file, (libFindPath(file) || {}).title || String(r.title || name).replace(/\.(pptx?|ppsx?|odp|key|pdf|png|jpe?g|gif|bmp|webp)$/i, ''));
+    S.selectedPPT = node; S.libSel = node.id;
     renderMediaList();
     $$('.tabs button').find(b => b.dataset.tab === 'media').click();
     showItem(item);
@@ -625,28 +672,168 @@ async function openMedia(file) {
     return item;
   } catch (e) { toast('Could not open ' + name + ': ' + (e.message || e).replace(/^Error invoking remote method[^:]*: (Error: )?/, ''), true); }
 }
+// ---------------------------------------------------------------- PPT library (folders inside folders)
+let libN = Date.now();
+const libId = () => 'n' + (++libN).toString(36);
+function libWalk(fn, list = S.library.items, parent = null) {
+  for (const n of list) { if (fn(n, list, parent) === false) return false; if (n.type === 'folder' && libWalk(fn, n.children, n) === false) return false; }
+}
+function libFind(id) { let r = null; libWalk((n, list, parent) => { if (n.id === id) { r = { n, list, parent }; return false; } }); return r; }
+function libFindPath(p) { let r = null; libWalk(n => { if (n.type === 'file' && n.path === p) { r = n; return false; } }); return r; }
+function libSave() { bridge.invoke('library:set', S.library); }
+// The folder new things go into: the selected folder, or the folder of the selected file
+function libTargetList() {
+  const f = S.libSel && libFind(S.libSel);
+  if (!f) return S.library.items;
+  if (f.n.type === 'folder') { f.n.open = true; return f.n.children; }
+  return f.list;
+}
+function libAddFile(path, title) {
+  let n = libFindPath(path);
+  if (!n) { n = { type: 'file', id: libId(), path, title }; libTargetList().push(n); libSave(); }
+  else if (title && n.title !== title) { n.title = title; libSave(); }
+  return n;
+}
+function libContains(folder, id) { let r = false; libWalk(n => { if (n.id === id) { r = true; return false; } }, folder.children || []); return r; }
+function libMove(id, targetFolder, beforeId) {
+  const src = libFind(id); if (!src) return;
+  if (targetFolder && (targetFolder.id === id || libContains(src.n, targetFolder.id))) return toast('A folder cannot go inside itself.', true);
+  src.list.splice(src.list.indexOf(src.n), 1);
+  const list = targetFolder ? targetFolder.children : S.library.items;
+  if (targetFolder) targetFolder.open = true;
+  const at = beforeId ? list.findIndex(x => x.id === beforeId) : -1;
+  if (at >= 0) list.splice(at, 0, src.n); else list.push(src.n);
+  libSave(); renderMediaList();
+}
+function askText(title, value) {
+  return new Promise(res => {
+    $('#promptTitle').textContent = title; $('#promptInput').value = value || '';
+    $('#promptModal').classList.remove('hidden'); $('#promptInput').focus(); $('#promptInput').select();
+    const done = (v) => { $('#promptModal').classList.add('hidden'); $('#promptOk').onclick = $('#promptCancel').onclick = $('#promptInput').onkeydown = null; res(v); };
+    $('#promptOk').onclick = () => done($('#promptInput').value.trim() || null);
+    $('#promptCancel').onclick = () => done(null);
+    $('#promptInput').onkeydown = (e) => { if (e.key === 'Enter') done($('#promptInput').value.trim() || null); if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
+  });
+}
+async function libNewFolder() {
+  const name = await askText('Name of the new folder', 'New folder'); if (!name) return;
+  const n = { type: 'folder', id: libId(), name, open: true, children: [] };
+  libTargetList().push(n); S.libSel = n.id; libSave(); renderMediaList();
+}
+async function libRename() {
+  const f = S.libSel && libFind(S.libSel); if (!f) return toast('Click a folder or file first.');
+  const name = await askText('New name', f.n.type === 'folder' ? f.n.name : f.n.title); if (!name) return;
+  if (f.n.type === 'folder') f.n.name = name; else f.n.title = name;
+  libSave(); renderMediaList();
+}
+function libRemove() {
+  const f = S.libSel && libFind(S.libSel); if (!f) return toast('Click a folder or file first.');
+  const msg = f.n.type === 'folder' ? `Remove the folder “${f.n.name}” and everything in it from this list?\n(Your files on the computer are not deleted.)` : `Remove “${f.n.title}” from this list?\n(The file on the computer is not deleted.)`;
+  if (!confirm(msg)) return;
+  f.list.splice(f.list.indexOf(f.n), 1);
+  if (S.selectedPPT && !libFind(S.selectedPPT.id)) S.selectedPPT = null;
+  S.libSel = null; libSave(); renderMediaList();
+}
+let libDrag = null;
 function renderMediaList() {
   const ul = $('#mediaList'); ul.innerHTML = '';
-  S.media.forEach((m, i) => {
-    const li = document.createElement('li');
-    li.innerHTML = `<span class="t">${esc(m.title)}</span><span class="s">${m.slides.length} slides</span>`;
-    li.onclick = () => showItem(m);
-    const x = document.createElement('span'); x.className = 'x'; x.textContent = '✕'; x.title = 'Close';
-    x.onclick = (e) => { e.stopPropagation(); S.media.splice(i, 1); renderMediaList(); };
-    li.appendChild(x);
-    ul.appendChild(li);
-  });
+  const draw = (list, depth, parent) => {
+    list.forEach(n => {
+      const li = document.createElement('li'); li.className = 'lib ' + n.type + (S.libSel === n.id ? ' sel' : '') + (S.selectedPPT && S.selectedPPT.id === n.id ? ' chosen' : '');
+      li.style.paddingLeft = (8 + depth * 18) + 'px'; li.draggable = true;
+      if (n.type === 'folder') li.innerHTML = `<span class="tw">${n.open ? '▾' : '▸'}</span><span class="ic">📁</span><span class="t">${esc(n.name)}</span><span class="s">${n.children.length}</span>`;
+      else {
+        const open = S.media.find(m => m.path === n.path);
+        li.innerHTML = `<span class="tw"></span><span class="ic">${/\.pdf$/i.test(n.path) ? '📄' : /\.(png|jpe?g|gif|bmp|webp)$/i.test(n.path) ? '🖼' : '📊'}</span><span class="t" title="${esc(n.path)}">${esc(n.title)}</span><span class="s">${open ? open.slides.length + ' slides' : ''}</span>`;
+      }
+      li.onclick = (e) => {
+        const wasSel = S.libSel === n.id;
+        S.libSel = n.id;
+        if (n.type === 'folder') { if (e.target.classList.contains('tw') || wasSel || !n.open) n.open = !n.open; libSave(); renderMediaList(); return; }
+        S.selectedPPT = n; renderMediaList();
+        const m = S.media.find(x => x.path === n.path);
+        if (m) showItem(m); else openMedia(n.path);
+      };
+      li.ondragstart = (e) => { libDrag = n.id; e.dataTransfer.setData('text/x-lib', n.id); e.dataTransfer.effectAllowed = 'move'; e.stopPropagation(); };
+      li.ondragend = () => { libDrag = null; $$('#mediaList li').forEach(x => x.classList.remove('dropin', 'dropbefore')); };
+      li.ondragover = (e) => { e.preventDefault(); e.stopPropagation(); li.classList.add(n.type === 'folder' ? 'dropin' : 'dropbefore'); };
+      li.ondragleave = () => li.classList.remove('dropin', 'dropbefore');
+      li.ondrop = async (e) => {
+        e.preventDefault(); e.stopPropagation(); li.classList.remove('dropin', 'dropbefore'); $('#dropZone').classList.remove('over');
+        if (libDrag) { const id = libDrag; libDrag = null; if (id === n.id) return; if (n.type === 'folder') libMove(id, n); else libMove(id, parent, n.id); return; }
+        // files dropped from Windows onto a folder go into that folder
+        S.libSel = n.id;
+        for (const f of e.dataTransfer.files) await openMedia(bridge.pathForFile(f));
+      };
+      ul.appendChild(li);
+      if (n.type === 'folder' && n.open) draw(n.children, depth + 1, n);
+    });
+  };
+  draw(S.library.items, 0, null);
+  if (!S.library.items.length) ul.innerHTML = '<li class="s">No PPTs yet. Click “Open…” or drag files here. Use “+ Folder” to organise them.</li>';
+  ul.ondragover = (e) => e.preventDefault();
+  ul.ondrop = async (e) => {
+    e.preventDefault(); e.stopPropagation(); $('#dropZone').classList.remove('over');
+    if (libDrag) { const id = libDrag; libDrag = null; libMove(id, null); return; }
+    S.libSel = null;
+    for (const f of e.dataTransfer.files) await openMedia(bridge.pathForFile(f));
+  };
+  const sel = S.selectedPPT;
+  $('#pptChosen').innerHTML = sel ? `Selected for PR: <b>${esc(sel.title)}</b>` : 'Click a PPT to select it for PR.';
 }
 
 // ---------------------------------------------------------------- service
 function addToService(src) {
   S.service.push(src); renderService(); toast(`Added “${src.title}” to the service`);
 }
+// Fixed service slides (WS, OP, BR, TO, AN, CP, BS, CL), customised in Settings → Service slides
+const FIXED_KEYS = ['WS', 'OP', 'BR', 'TO', 'AN', 'CP', 'BS', 'CL'];
+const PRESETS = [
+  ['WS', 'Welcoming Slide'], ['OP', 'Opening Prayer'], ['BR', 'Bible Reading'], ['PW', 'Praise & Worship: adds your prepared worship songs'],
+  ['PR', 'Preaching: adds the PPT selected above'], ['TO', 'Tithes & Offering'], ['AN', 'Announcements'], ['CP', 'Closing Prayer'],
+  ['BS', 'Benediction Song'], ['CL', 'Closing: See you next Sunday!'],
+];
+function fixedSlide(key) {
+  const f = S.settings.fixed[key] || {};
+  return { type: 'text', kind: 'card', label: f.name || key, heading: f.heading || f.title || '', text: f.text || '', sub: f.sub || '', big: !!f.big };
+}
+function fixedItem(key) {
+  const f = S.settings.fixed[key] || {};
+  return { title: f.name || key, sub: 'Service slide · change it in Settings → Service slides', kind: 'fixed', key, slides: [fixedSlide(key)], theme: f.theme, source: { type: 'fixed', key, title: f.name || key } };
+}
+function addPreset(key) {
+  if (key === 'PW') {
+    const songs = [0, 1, 2, 3, 4].map(i => ({ i, s: slotSong(i) })).filter(x => x.s);
+    if (!songs.length) { toast('No worship songs prepared yet. Pick them in the Worship tab first.', true); return; }
+    songs.forEach(({ i, s }) => S.service.push({ type: 'song', id: s.id, slot: i, title: s.title }));
+    renderService(); toast(`Added ${songs.length} worship song(s) to the service`);
+    return;
+  }
+  if (key === 'PR') {
+    const n = S.selectedPPT;
+    if (!n) { toast('Click a PPT in the list above first, then press PR.', true); return; }
+    addToService({ type: 'media', path: n.path, title: n.title });
+    return;
+  }
+  const f = S.settings.fixed[key] || {};
+  addToService({ type: 'fixed', key, title: f.name || key });
+}
+function renderPresets() {
+  const box = $('#presetBtns'); if (!box) return;
+  box.innerHTML = '';
+  PRESETS.forEach(([k, t]) => {
+    const b = document.createElement('button'); b.className = 'preset' + (k === 'PW' || k === 'PR' ? ' alt' : '');
+    b.textContent = k; b.title = t + ' (adds it to the Service list)';
+    b.onclick = () => addPreset(k);
+    box.appendChild(b);
+  });
+}
 function renderService() {
   const ul = $('#serviceList'); ul.innerHTML = '';
   S.service.forEach((it, i) => {
     const li = document.createElement('li');
-    li.innerHTML = `<span class="ty">${{ song: 'Song', bible: 'Bible', media: 'Slides' }[it.type]}</span><span class="t">${esc(it.title)}</span>`;
+    const ty = it.type === 'fixed' ? it.key : it.type === 'song' && it.slot != null ? 'Song ' + (it.slot + 1) : { song: 'Song', bible: 'Bible', media: 'Slides' }[it.type];
+    li.innerHTML = `<span class="ty">${esc(ty || '')}</span><span class="t">${esc(it.title)}</span>`;
     const mk = (txt, title, fn) => { const s = document.createElement('span'); s.className = 'x'; s.textContent = txt; s.title = title; s.onclick = (e) => { e.stopPropagation(); fn(); }; li.appendChild(s); };
     mk('▲', 'Move up', () => { if (i > 0) { [S.service[i - 1], S.service[i]] = [S.service[i], S.service[i - 1]]; renderService(); } });
     mk('▼', 'Move down', () => { if (i < S.service.length - 1) { [S.service[i + 1], S.service[i]] = [S.service[i], S.service[i + 1]]; renderService(); } });
@@ -659,8 +846,9 @@ function renderService() {
 async function openServiceItem(it) {
   if (it.type === 'song') {
     const s = S.songs.find(x => x.id === it.id) || S.songs.find(x => x.title === it.title);
-    if (s) showItem(songItem(s)); else toast('Song not found in the library: ' + it.title, true);
-  } else if (it.type === 'bible') openPassage(it.ref);
+    if (s) showItem(songItem(s, it.slot != null ? it.slot : undefined)); else toast('Song not found in the library: ' + it.title, true);
+  } else if (it.type === 'fixed') showItem(fixedItem(it.key));
+  else if (it.type === 'bible') openPassage(it.ref);
   else if (it.type === 'media') {
     const m = S.media.find(x => x.path === it.path);
     if (m) showItem(m); else openMedia(it.path);
@@ -675,6 +863,7 @@ function refreshThemes() {
   for (const it of [S.live, S.current]) {
     if (!it) continue;
     if (it.kind === 'song') it.theme = { ...S.settings.songTheme, ...(it.slot != null ? slotOverride(S.settings.worship[it.slot]) : {}) };
+    else if (it.kind === 'fixed') { it.theme = (S.settings.fixed[it.key] || {}).theme; it.slides = [fixedSlide(it.key)]; it.title = (S.settings.fixed[it.key] || {}).name || it.key; }
     else it.theme = S.settings.bibleTheme;
   }
   if (S.live) S.lastTheme = S.live.theme;
@@ -685,6 +874,7 @@ async function saveSettings(patch) {
   pushOutput();
   if (['maxLinesPerSlide', 'splitMode', 'slideMode', 'songTheme', 'worship'].some(k => k in patch)) { rebuildSongItems(); pushOutput(); }
   if ('worship' in patch || 'songTheme' in patch) renderSlots();
+  if ('fixed' in patch && S.current && S.current.kind === 'fixed') { showItem(S.current); }
 }
 // ---------------------------------------------------------------- theme editor (used for songs, Bible and each worship slot)
 function miniStage(holder, scale) {
@@ -708,7 +898,7 @@ function buildThemeEditor(container, opts) {
     const pv = document.createElement('div'); pv.className = 'tpv';
     if (special) pv.textContent = special; else {
       const st = miniStage(pv, 0.08);
-      requestAnimationFrame(() => { st.style.transform = `scale(${pv.clientWidth / 1920})`; SlideRender.render(st, { mode: 'clear', theme: themeForTile }); });
+      requestAnimationFrame(() => { st.style.transform = `scale(${pv.clientWidth / 1920})`; SlideRender.render(st, { mode: 'clear', theme: themeForTile, static: true }); });
     }
     const tn = document.createElement('div'); tn.className = 'tn'; tn.innerHTML = (moving ? '<span class="mv">●</span> ' : '') + esc(name);
     t.append(pv, tn); grid.appendChild(t); tiles.push(t);
@@ -717,7 +907,7 @@ function buildThemeEditor(container, opts) {
   if (slotMode) addTile('', 'Same as song default', false, null, '↺').onclick = () => opts.set({ background: '' });
   for (const b of Backgrounds.LIST) {
     if (b.id === 'solid') continue;
-    addTile(b.id, b.name, b.moving, { background: b.id }).onclick = () => opts.set({ background: b.id, ...(b.dark ? { color: '#2a1d0a', shadow: false } : {}) });
+    addTile(b.id, b.name, b.moving, { background: b.id }).onclick = () => opts.set({ background: b.id, ...(b.dark && !opts.bgOnly ? { color: '#2a1d0a', shadow: false } : {}) });
   }
   addTile('solid', 'Plain colour', false, null, '🎨').onclick = () => opts.set({ background: 'solid' });
   addTile('image', 'My picture…', false, null, '🖼').onclick = async () => { const f = await bridge.invoke('media:pickImage'); if (f) opts.set({ background: 'image', bgImage: f, bgDim: Math.max(opts.get().bgDim || 0, 0.3) }); };
@@ -729,18 +919,20 @@ function buildThemeEditor(container, opts) {
     <div class="preview"><div class="stage"></div></div>
     <div class="row"><label>Plain colour<input type="color" data-k="bg"></label>
       <label style="flex:3">Darken background<input type="range" data-k="bgDim" min="0" max="0.85" step="0.05"></label></div>
+    <div class="${opts.bgOnly ? 'hidden' : 'textopts'}">
     <label>Font<select data-k="font">${fontOpts}</select></label>
     <div class="row">
       <label>Text colour<input type="color" data-k="color"></label>
       ${opts.kind === 'bible' ? '<label>Verse reference colour<input type="color" data-k="refColor"></label>' : ''}
+      ${opts.kind === 'fixed' ? '<label>Heading &amp; small line colour<input type="color" data-k="refColor"></label>' : ''}
       ${slotMode ? '<label class="check"><input type="checkbox" data-k="useColor"> Use this colour</label>' : ''}
     </div>
-    <label>Largest text size<input type="range" data-k="maxFont" min="50" max="170" step="5"></label>
+    <label>Largest text size<input type="range" data-k="maxFont" min="40" max="170" step="5"></label>
     <div class="row">
       <label class="check"><input type="checkbox" data-k="bold"> Bold</label>
-      ${opts.kind === 'song' ? '<label class="check"><input type="checkbox" data-k="uppercase"> ALL CAPS</label>' : ''}
+      ${opts.kind === 'song' || opts.kind === 'fixed' ? '<label class="check"><input type="checkbox" data-k="uppercase"> ALL CAPS</label>' : ''}
       <label class="check"><input type="checkbox" data-k="shadow"> Text shadow</label>
-    </div>`;
+    </div></div>`;
   const pv = right.querySelector('.preview'), pst = right.querySelector('.preview .stage');
   const q = k => right.querySelector(`[data-k="${k}"]`);
   function effective() { return slotMode ? { ...opts.base(), ...Object.fromEntries(Object.entries(opts.get()).filter(([, v]) => v !== '' && v != null)) } : opts.get(); }
@@ -755,7 +947,9 @@ function buildThemeEditor(container, opts) {
     q('maxFont').value = th.maxFont || 100;
     q('bold').checked = !!th.bold; if (q('uppercase')) q('uppercase').checked = !!th.uppercase; q('shadow').checked = th.shadow !== false;
     pst.style.transform = `scale(${pv.clientWidth / 1920})`;
-    SlideRender.render(pst, { mode: 'normal', slide: opts.sample(), theme: th });
+    grid.querySelectorAll('.tpv .stage').forEach(st => { if (st.parentElement.clientWidth) st.style.transform = `scale(${st.parentElement.clientWidth / 1920})`; });
+    if (opts.bgOnly) SlideRender.render(pst, { mode: 'logo', logo: S.settings.logo, logoTheme: th, theme: {} });
+    else SlideRender.render(pst, { mode: 'normal', slide: opts.sample(), theme: th });
   }
   q('bg').oninput = e => opts.set({ bg: e.target.value, background: 'solid' });
   q('bgDim').oninput = e => opts.set({ bgDim: parseFloat(e.target.value) });
@@ -780,18 +974,61 @@ function openSettings() {
   $('#setModal').classList.remove('hidden');
   buildThemeEditor($('#songThemeEd'), { kind: 'song', get: () => S.settings.songTheme, set: async p => { await saveSettings({ songTheme: p }); $('#songThemeEd')._sync(); }, sample: () => (S.live && S.live.kind === 'song' && S.live.slides[S.liveIndex]) || SAMPLE_SONG });
   buildThemeEditor($('#bibleThemeEd'), { kind: 'bible', get: () => S.settings.bibleTheme, set: async p => { await saveSettings({ bibleTheme: p }); $('#bibleThemeEd')._sync(); }, sample: () => SAMPLE_VERSE });
+  buildThemeEditor($('#logoThemeEd'), { kind: 'logo', bgOnly: true, get: () => S.settings.logoTheme, set: async p => { await saveSettings({ logoTheme: p }); $('#logoThemeEd')._sync(); } });
+  $('#logoSize').value = S.settings.logoTheme.logoSize || 70;
+  renderFixedSettings();
   renderBibleManage();
+}
+let fixedKey = 'WS';
+const FIXED_FIELDS = {
+  WS: { text: 'Main text', sub: 'Verse (small text underneath)' },
+  OP: { text: 'Main text', sub: 'Small line underneath (optional)' },
+  BR: { text: 'Main text', sub: 'Small line underneath (optional)' },
+  TO: { text: 'Main text', sub: 'Small line underneath (optional, e.g. a verse or account details)' },
+  AN: { heading: 'Heading', text: 'Announcements (one per line)', area: true },
+  CP: { text: 'Main text', sub: 'Small line underneath (optional)' },
+  BS: { heading: 'Song title (shown small at the top)', text: 'Lyrics', area: true },
+  CL: { text: 'Main text', sub: 'Small line underneath (optional)' },
+};
+function renderFixedSettings() {
+  const list = $('#fixedList'); list.innerHTML = '';
+  FIXED_KEYS.forEach(k => {
+    const f = S.settings.fixed[k];
+    const li = document.createElement('li'); li.className = k === fixedKey ? 'sel' : '';
+    li.innerHTML = `<span class="pk">${k}</span><span class="t">${esc(f.name)}</span>`;
+    li.onclick = () => { fixedKey = k; renderFixedSettings(); };
+    list.appendChild(li);
+  });
+  const f = S.settings.fixed[fixedKey], spec = FIXED_FIELDS[fixedKey];
+  const box = $('#fixedFields'); box.innerHTML = '';
+  const field = (key, label, area) => {
+    const l = document.createElement('label'); l.textContent = label;
+    const inp = document.createElement(area ? 'textarea' : 'input'); inp.value = (key === 'heading' ? (f.heading || f.title || '') : f[key]) || ''; inp.spellcheck = false;
+    if (area) inp.className = 'fixarea';
+    let t;
+    inp.oninput = () => { clearTimeout(t); t = setTimeout(async () => { const v = inp.value; await saveSettings({ fixed: { [fixedKey]: key === 'heading' ? { heading: v, title: v } : { [key]: v } } }); $('#fixedThemeEd')._sync && $('#fixedThemeEd')._sync(); }, 300); };
+    l.appendChild(inp); box.appendChild(l);
+  };
+  if (spec.heading) field('heading', spec.heading);
+  field('text', spec.text, spec.area || fixedKey === 'WS');
+  if (spec.sub) field('sub', spec.sub, true);
+  const big = document.createElement('label'); big.className = 'check';
+  big.innerHTML = `<input type="checkbox" ${f.big ? 'checked' : ''}> Extra big main text`;
+  big.querySelector('input').onchange = async (e) => { await saveSettings({ fixed: { [fixedKey]: { big: e.target.checked } } }); $('#fixedThemeEd')._sync(); };
+  box.appendChild(big);
+  buildThemeEditor($('#fixedThemeEd'), { kind: 'fixed', get: () => S.settings.fixed[fixedKey].theme, set: async p => { await saveSettings({ fixed: { [fixedKey]: { theme: p } } }); $('#fixedThemeEd')._sync(); }, sample: () => fixedSlide(fixedKey) });
 }
 function bindSettings() {
   $$('#setTabs button').forEach(b => b.onclick = () => {
     $$('#setTabs button').forEach(x => x.classList.toggle('active', x === b));
     $$('.stab').forEach(t => t.classList.toggle('active', t.id === 'st-' + b.dataset.st));
-    const ed = { song: '#songThemeEd', bible: '#bibleThemeEd' }[b.dataset.st];
+    const ed = { song: '#songThemeEd', bible: '#bibleThemeEd', logo: '#logoThemeEd', fixed: '#fixedThemeEd' }[b.dataset.st];
     if (ed) requestAnimationFrame(() => $(ed)._sync && $(ed)._sync());
   });
   $('#tLines').onchange = e => saveSettings({ maxLinesPerSlide: Math.max(2, parseInt(e.target.value) || 6) });
-  $('#logoPick').onclick = async () => { const f = await bridge.invoke('media:pickImage'); if (f) { await saveSettings({ logo: f }); $('#logoName').textContent = f.split(/[\\/]/).pop(); } };
-  $('#logoClear').onclick = async () => { await saveSettings({ logo: '' }); $('#logoName').textContent = 'none'; };
+  $('#logoPick').onclick = async () => { const f = await bridge.invoke('media:pickImage'); if (f) { await saveSettings({ logo: f }); $('#logoName').textContent = f.split(/[\\/]/).pop(); $('#logoThemeEd')._sync(); } };
+  $('#logoClear').onclick = async () => { await saveSettings({ logo: '' }); $('#logoName').textContent = 'none'; $('#logoThemeEd')._sync(); };
+  $('#logoSize').oninput = async e => { await saveSettings({ logoTheme: { logoSize: parseInt(e.target.value) } }); $('#logoThemeEd')._sync(); };
   $('#biPick').onclick = importBibleFile;
   $('#biHil').onclick = () => {
     $('#biId').value = 'HIL'; $('#biName').value = 'Ang Pulong Sang Dios (Biblica Libre)';
@@ -819,7 +1056,7 @@ function renderSlots() {
       <div class="acts"><button class="btn small" data-a="pick">Pick song</button>${song ? '<button class="btn small" data-a="style">🎨 Style</button><button class="btn small" data-a="clear" title="Empty this slot">✕</button>' : ''}<div class="mini"></div></div>`;
     if (song) {
       const st = miniStage(li.querySelector('.mini'), 0.05);
-      SlideRender.render(st, { mode: 'normal', slide: { type: 'text', kind: 'song', text: song.title }, theme: { ...S.settings.songTheme, ...slotOverride(w) } });
+      SlideRender.render(st, { mode: 'normal', slide: { type: 'text', kind: 'song', text: song.title }, theme: { ...S.settings.songTheme, ...slotOverride(w) }, static: true });
     }
     li.onclick = (e) => {
       const a = e.target.dataset && e.target.dataset.a;
@@ -845,7 +1082,8 @@ function playSlot(i) {
   if (!song) { toast(`Slot ${i + 1} is empty. Pick a song for it in the Worship tab.`); return; }
   const item = songItem(song, i);
   showItem(item);
-  if (item.slides.length) goLive(item, 0); else toast('This song has no lyrics yet.', true);
+  goLive(item, 0);
+  if (!item.slides.some(x => x.kind === 'song' && x.text)) toast('This song has no lyrics yet.', true);
 }
 let pickSlot = null;
 function openPicker(i) {
@@ -998,11 +1236,19 @@ async function init() {
 
   // Media
   $('#mediaOpen').onclick = async () => { for (const f of await bridge.invoke('media:pick')) await openMedia(f); };
+  $('#libFolder').onclick = libNewFolder;
+  $('#libRename').onclick = libRename;
+  $('#libRemove').onclick = libRemove;
+  try { S.library = (await bridge.invoke('library:get')) || { items: [] }; } catch { S.library = { items: [] }; }
+  if (!Array.isArray(S.library.items)) S.library.items = [];
+  renderMediaList();
+  renderPresets();
   const dz = $('#dropZone');
   document.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
   document.addEventListener('dragleave', e => { if (!e.relatedTarget) dz.classList.remove('over'); });
   document.addEventListener('drop', async e => {
     e.preventDefault(); dz.classList.remove('over');
+    if (libDrag) { libDrag = null; return; }
     for (const f of e.dataTransfer.files) {
       const p = bridge.pathForFile(f);
       if (/\.(txt)$/i.test(p)) continue;

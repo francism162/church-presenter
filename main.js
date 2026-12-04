@@ -56,6 +56,20 @@ const DEFAULT_SETTINGS = {
   songTheme: { ...BASE_THEME, background: 'aurora-blue', bgDim: 0.1 },
   bibleTheme: { ...BASE_THEME, background: 'midnight', bold: false, font: 'Georgia' },
   worship: [null, null, null, null, null],
+  logoTheme: { background: 'solid', bg: '#000000', bgImage: '', bgVideo: '', bgDim: 0, logoSize: 70 },
+  fixed: {},
+};
+// Fixed service slides (buttons WS, OP, BR, TO, AN, CP, BS, CL)
+const FIXED_THEME = { ...BASE_THEME, background: 'royal', bold: true, maxFont: 120 };
+const FIXED_DEFAULTS = {
+  WS: { name: 'Welcoming Slide', text: 'Welcome!', sub: 'I was glad when they said unto me, Let us go into the house of the LORD.\nPsalm 122:1 (KJV)', big: true, theme: { background: 'rays' } },
+  OP: { name: 'Opening Prayer', text: 'Opening Prayer', theme: { background: 'midnight' } },
+  BR: { name: 'Bible Reading', text: 'Bible Reading', theme: { background: 'midnight' } },
+  TO: { name: 'Tithes & Offering', text: 'Tithes & Offering', sub: '', theme: { background: 'aurora-gold' } },
+  AN: { name: 'Announcements', heading: 'Announcements', text: 'Type your announcements in Settings → Service slides', theme: { background: 'charcoal', bold: false, maxFont: 80 } },
+  CP: { name: 'Closing Prayer', text: 'Closing Prayer', theme: { background: 'midnight' } },
+  BS: { name: 'Benediction Song', title: '', text: '', theme: { background: 'stars', maxFont: 90 } },
+  CL: { name: 'Closing', text: 'See you next Sunday!', big: true, theme: { background: 'flow-sunset' } },
 };
 function getSettings() {
   const s = readJSON(P.settings(), {});
@@ -64,6 +78,11 @@ function getSettings() {
     songTheme: { ...DEFAULT_SETTINGS.songTheme, ...(s.songTheme || {}) },
     bibleTheme: { ...DEFAULT_SETTINGS.bibleTheme, ...(s.bibleTheme || {}) },
     worship: Array.from({ length: 5 }, (_, i) => (s.worship || [])[i] || null),
+    logoTheme: { ...DEFAULT_SETTINGS.logoTheme, ...(s.logoTheme || {}) },
+    fixed: Object.fromEntries(Object.entries(FIXED_DEFAULTS).map(([k, d]) => {
+      const u = (s.fixed || {})[k] || {};
+      return [k, { ...d, ...u, theme: { ...FIXED_THEME, ...d.theme, ...(u.theme || {}) } }];
+    })),
   };
 }
 
@@ -409,7 +428,10 @@ function registerIpc() {
   ipcMain.handle('settings:get', () => getSettings());
   ipcMain.handle('settings:set', (e, s) => {
     const cur = getSettings();
-    const next = { ...cur, ...s, songTheme: { ...cur.songTheme, ...(s.songTheme || {}) }, bibleTheme: { ...cur.bibleTheme, ...(s.bibleTheme || {}) } };
+    const fixed = { ...cur.fixed };
+    for (const [k, v] of Object.entries(s.fixed || {})) fixed[k] = { ...fixed[k], ...v, theme: { ...(fixed[k] || {}).theme, ...(v.theme || {}) } };
+    const next = { ...cur, ...s, songTheme: { ...cur.songTheme, ...(s.songTheme || {}) }, bibleTheme: { ...cur.bibleTheme, ...(s.bibleTheme || {}) },
+      logoTheme: { ...cur.logoTheme, ...(s.logoTheme || {}) }, fixed };
     delete next.theme;
     writeJSON(P.settings(), next);
     if ('outputDisplayId' in s) positionOutput();
@@ -417,6 +439,9 @@ function registerIpc() {
   });
 
   ipcMain.handle('songs:list', () => getSongs());
+  // PowerPoint library with folders
+  ipcMain.handle('library:get', () => readJSON(path.join(USER(), 'library.json'), { items: [] }));
+  ipcMain.handle('library:set', (e, lib) => { writeJSON(path.join(USER(), 'library.json'), lib); return true; });
   ipcMain.handle('songs:save', (e, song) => {
     const songs = getSongs();
     song = SongModel.ensureSections(song);

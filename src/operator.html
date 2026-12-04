@@ -67,9 +67,19 @@
     </div>
 
     <div class="tab" id="tab-media">
-      <button id="mediaOpen" class="btn wide">📂 Open PowerPoint, PDF or picture…</button>
-      <div id="dropZone" class="drop">or drag files here</div>
-      <ul id="mediaList" class="list"></ul>
+      <div class="row">
+        <button id="mediaOpen" class="btn small primary" title="Open PowerPoint, PDF or picture files">📂 Open…</button>
+        <button id="libFolder" class="btn small" title="New folder (inside the selected folder)">+ Folder</button>
+        <button id="libRename" class="btn small">Rename</button>
+        <button id="libRemove" class="btn small" title="Remove from this list (the file stays on your computer)">Remove</button>
+      </div>
+      <div id="dropZone" class="drop slim">drag PowerPoint / PDF files here, or onto a folder</div>
+      <ul id="mediaList" class="list tree"></ul>
+      <div id="pptChosen" class="hint"></div>
+      <div class="presets">
+        <div class="phead">Add to service <span class="hint">(in order, top to bottom)</span></div>
+        <div id="presetBtns"></div>
+      </div>
       <p class="hint">PowerPoint files show best when Microsoft PowerPoint is installed. Without it, the free LibreOffice also works.</p>
     </div>
 
@@ -80,7 +90,7 @@
         <button id="svcSave" class="btn small">Save…</button>
       </div>
       <ul id="serviceList" class="list service"></ul>
-      <p class="hint">Plan the service ahead: use “Add to service” on any song, verse or presentation.</p>
+      <p class="hint">Plan the service ahead: use “Add to service” on any song, verse or presentation, or the WS · OP · BR… buttons at the bottom of the PPT tab.</p>
     </div>
   </section>
 
@@ -152,8 +162,10 @@
   <nav class="tabs sub" id="setTabs">
     <button data-st="song" class="active">♪ Song look</button>
     <button data-st="bible">📖 Bible look</button>
+    <button data-st="fixed">☰ Service slides</button>
+    <button data-st="logo">★ Logo</button>
     <button data-st="bibles">Bible versions</button>
-    <button data-st="other">Logo &amp; other</button>
+    <button data-st="other">Other</button>
   </nav>
   <div class="stab active" id="st-song"><div id="songThemeEd"></div></div>
   <div class="stab" id="st-bible"><div id="bibleThemeEd"></div></div>
@@ -174,14 +186,35 @@
     <div class="row"><button id="biPick" class="btn primary">Choose Bible file and add it…</button>
     <button id="biHil" class="btn small">Get the full Hiligaynon Bible (Ang Pulong Sang Dios)…</button></div>
   </div>
+  <div class="stab" id="st-fixed">
+    <p class="hint">These are the slides behind the service buttons in the PPT tab. Click one to change its words, background, font, size and colours. (PW uses your Worship songs and their styles; PR shows the PPT you selected.)</p>
+    <div class="fixedwrap">
+      <ul id="fixedList" class="list plain fixedlist"></ul>
+      <div class="fixedmain"><div id="fixedFields" class="fixedfields"></div><div id="fixedThemeEd"></div></div>
+    </div>
+  </div>
+  <div class="stab" id="st-logo">
+    <div class="row">
+      <label>Church logo picture
+        <span class="row"><button id="logoPick" class="btn small">Choose…</button><button id="logoClear" class="btn small">Remove</button><span id="logoName" class="hint"></span></span></label>
+      <label>Logo size<input type="range" id="logoSize" min="20" max="100" step="5"></label>
+    </div>
+    <p class="hint">Pick a background just for the logo screen. It fades in when you press ★ Logo.</p>
+    <div id="logoThemeEd"></div>
+  </div>
   <div class="stab" id="st-other">
-    <label>Church logo (for the Logo button)
-      <span class="row"><button id="logoPick" class="btn small">Choose…</button><button id="logoClear" class="btn small">Remove</button><span id="logoName" class="hint"></span></span></label>
     <h4>Lyric slides</h4>
     <label>Most lines on one slide (as they appear on the projector) <input type="number" id="tLines" min="2" max="12" style="width:90px"></label>
     <label>When a part has more lines than that
       <select id="tSplit"><option value="even">Even split (5 lines → 3 + 2)</option><option value="fill">Fill first slide (5 lines → 4 + 1)</option></select></label>
   </div>
+</div></div>
+
+<!-- Small text question (folder names) -->
+<div class="modal hidden" id="promptModal"><div class="dialog" style="width:420px">
+  <h3 id="promptTitle">Name</h3>
+  <input id="promptInput">
+  <div class="row end"><span class="grow"></span><button id="promptCancel" class="btn">Cancel</button><button id="promptOk" class="btn primary">OK</button></div>
 </div></div>
 
 <!-- Add many titles -->

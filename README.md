@@ -35,6 +35,8 @@ Presentation clickers (wireless remotes) work as well.
 
 Click any slide in the middle area to show it right away. The right side shows what is **LIVE** on the projector and what comes **Next**.
 
+**Black**, **Clear** and **Logo** fade in and out smoothly. Only the LIVE picture and the projector itself have moving backgrounds; the small slides and the Next picture stay still so the laptop runs smoothly.
+
 ## 4. Worship set (praise and worship)
 
 The **🎤 Worship** tab has 5 song slots (most Sundays you'll use 3).
@@ -84,8 +86,10 @@ Popular modern versions such as NIV, NKJV, ESV, MBBTAG (Magandang Balita) and AS
 ## 6. Songs
 
 - The **Songs** tab has a search box that searches both titles and lyrics.
+- Every song starts with an automatic **title slide**: the song title, with the author underneath in smaller letters. It uses the song's own background and font.
 - **+ New song** or **✎ Edit song** opens the editor. Click the bubbles (**Instrumental, Intro, Verse, Pre-Chorus, Chorus, Bridge, Tag, Ending**) to add a box for each part, then type or paste its words. Verses are numbered automatically. A second Chorus (or Bridge…) makes them "Chorus 1" and "Chorus 2". Use ✕ to delete a part, and the others renumber.
-- An **empty line inside a box** starts a new slide at that spot. A slide never shows more than **4 projector lines**, so longer parts split by themselves (Settings → Logo & other: "even split" 3+2 or "fill first" 4+1).
+- **Move the boxes with the mouse:** grab a box by its title bar (⠿) and drop it where you like. This only tidies the editor. The names stay the same (Verse 2 stays Verse 2) and the song still plays in its Arrangement order. If the song had no Arrangement yet, the current play order is copied into it the first time you move a box, so nothing changes on the projector.
+- An **empty line inside a box** starts a new slide at that spot. A slide never shows more than **4 projector lines**, so longer parts split by themselves (Settings → Other: "even split" 3+2 or "fill first" 4+1).
 - **Arrangement:** under the boxes, click the parts in the order the song is sung (for example V1, C, V2, C, B, C). Repeats are fine and you can drag to reorder. If it's empty, the parts play in the order you added them.
 - **📋 Paste whole song** splits pasted lyrics into parts using lines like "Verse 1" or "Chorus". Without labels, everything goes into Verse 1.
 - **Song Order / Free Flow** (top of the slides, applies to all songs): *Song Order* follows the arrangement, so you just press Next. *Free Flow* shows every part once (Instrumental first, then Intro, Verses, Pre-Chorus, Chorus, Bridge, Tag, Ending), for when the team goes off-script and you need to jump around.
@@ -116,7 +120,9 @@ Popular modern versions such as NIV, NKJV, ESV, MBBTAG (Magandang Balita) and AS
 
 ## 7. PowerPoint, PDF and pictures
 
-- In the **PowerPoint** tab, click **Open PowerPoint, PDF or picture…**, or drag files onto the window.
+- In the **PPT** tab, click **📂 Open…**, or drag files onto the window.
+- **Folders:** click **+ Folder** to make a folder. Select a folder and click **+ Folder** again to make a folder inside it, as deep as you like. Drag PPTs (or whole folders) onto a folder to move them in. Files you open go into the selected folder. **Rename** and **Remove** work on the selected item (Remove only takes it off the list; the file stays on your computer). Click ▸ / ▾ to fold a folder.
+- Click a PPT to open it. It also becomes the **selected PPT** (highlighted in gold) for the **PR** button.
 - **With Microsoft PowerPoint installed**, slides look exactly like they do in PowerPoint, including pictures and fonts. Animations and videos inside slides are not played. Each slide shows in its final state.
 - **Without PowerPoint**, install the free **LibreOffice** (libreoffice.org). It works almost as well.
 - With neither installed, the app shows only the text of `.pptx` slides.
@@ -127,11 +133,30 @@ Popular modern versions such as NIV, NKJV, ESV, MBBTAG (Magandang Balita) and AS
 
 Click **+ Add to service** on any song, Bible passage or presentation, or double-click a song. The **Service** tab keeps the order. Use ▲ ▼ to reorder, then **Save…** to save it for Sunday and **Open…** to load it again.
 
+**Service buttons** (bottom of the PPT tab). Click them top to bottom and the whole service is built in order:
+
+| Button | Adds |
+|---|---|
+| WS | Welcoming slide: "Welcome!" and a verse |
+| OP | Opening Prayer |
+| BR | Bible Reading |
+| PW | Your prepared worship songs (filled slots of the Worship tab, each with its own style) |
+| PR | The PPT selected in the PPT tab (the preaching) |
+| TO | Tithes & Offering |
+| AN | Announcements (one slide) |
+| CP | Closing Prayer |
+| BS | Benediction Song (one slide with the lyrics) |
+| CL | "See you next Sunday!" |
+
+Change the words and look of these slides in **⚙ Settings → Service slides**.
+
 ## 9. Settings (⚙)
 
 - **Song look** and **Bible look** are separate. Each has its own background (13 moving designs, still designs, a plain colour, or your own picture or video), font, text colours, maximum text size, bold, ALL CAPS and text shadow.
+- **Service slides**: the slides behind the WS, OP, BR, TO, AN, CP, BS and CL buttons. Click one in the list to change its words (the Welcome verse, the announcements, the benediction song lyrics…) and its own background, font, size and colours.
+- **Logo**: the church logo picture, its size, and a background just for the logo screen.
 - **Bible versions**: see the list of installed Bibles and add new ones.
-- **Logo & other**: the church logo (shown when you press **L**) and how many lines fit on one lyric slide.
+- **Other**: how many lines fit on one lyric slide, and how long parts are split.
 
 ## Troubleshooting
 

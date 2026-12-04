@@ -26,14 +26,20 @@
   function typeOf(name) { return parseLabel(name)[0]; }
 
   // Give sections their proper names: Verse always numbered; others numbered only if there are 2+.
-  function nameSections(list) {   // list: [{type, ...}] in creation order -> sets .name
-    const counts = {};
-    list.forEach(s => { counts[s.type] = (counts[s.type] || 0) + 1; });
-    const seen = {};
-    list.forEach(s => {
-      seen[s.type] = (seen[s.type] || 0) + 1;
-      s.name = (s.type === 'Verse' || counts[s.type] > 1) ? `${s.type} ${seen[s.type]}` : s.type;
-    });
+  // If every part of a type already has its own number, that numbering is kept (closed up 1, 2, 3...),
+  // so moving the boxes around never renames them. Otherwise parts are numbered by position.
+  function nameSections(list) {   // list: [{type, num?, ...}] -> sets .name and .num
+    const byType = {};
+    list.forEach(s => (byType[s.type] = byType[s.type] || []).push(s));
+    for (const [type, arr] of Object.entries(byType)) {
+      const nums = arr.map(s => s.num);
+      const keep = nums.every(n => n != null) && new Set(nums).size === nums.length;
+      const ordered = keep ? arr.slice().sort((a, b) => a.num - b.num) : arr;
+      ordered.forEach((s, i) => {
+        s.num = i + 1;
+        s.name = (type === 'Verse' || arr.length > 1) ? `${type} ${i + 1}` : type;
+      });
+    }
     return list;
   }
 
@@ -98,7 +104,8 @@
   function freeOrder(song) {
     const secs = (song.sections || []).map((s, i) => ({ ...s, i }));
     if (!secs.some(s => typeOf(s.name) === 'Instrumental')) secs.push({ name: 'Instrumental', text: '', i: -1, virtual: true });
-    return secs.sort((a, b) => ((FREE_RANK[typeOf(a.name)] ?? 8) - (FREE_RANK[typeOf(b.name)] ?? 8)) || (a.i - b.i));
+    const num = (x) => { const n = parseLabel(x.name)[1]; return n == null ? 0 : n; };
+    return secs.sort((a, b) => ((FREE_RANK[typeOf(a.name)] ?? 8) - (FREE_RANK[typeOf(b.name)] ?? 8)) || (num(a) - num(b)) || (a.i - b.i));
   }
   // Song Order: the arrangement (repeats allowed), or creation order if no arrangement
   function songOrder(song) {
