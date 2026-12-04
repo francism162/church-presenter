@@ -71,6 +71,75 @@ const FIXED_DEFAULTS = {
   BS: { name: 'Benediction Song', title: '', text: '', theme: { background: 'stars', maxFont: 90 } },
   CL: { name: 'Closing', text: 'See you next Sunday!', big: true, theme: { background: 'flow-sunset' } },
 };
+// ---------------------------------------------------------------- free AI services (all speak the same "OpenAI style" language)
+const AI_PROVIDERS = {
+  gemini: { name: 'Google Gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', models: 'https://generativelanguage.googleapis.com/v1beta/openai/models', model: 'gemini-flash-latest', keyPage: 'https://aistudio.google.com/apikey' },
+  groq: { name: 'Groq', url: 'https://api.groq.com/openai/v1/chat/completions', models: 'https://api.groq.com/openai/v1/models', model: 'openai/gpt-oss-120b', keyPage: 'https://console.groq.com/keys' },
+  openrouter: { name: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions', models: '', model: 'openrouter/free', keyPage: 'https://openrouter.ai/settings/keys' },
+};
+const aiModelCache = {};
+function encKey(k) {
+  if (!k) return '';
+  try { const { safeStorage } = require('electron'); if (safeStorage.isEncryptionAvailable()) return 'enc:' + safeStorage.encryptString(k).toString('base64'); } catch {}
+  return k;
+}
+function decKey(v) {
+  if (!v) return '';
+  if (!v.startsWith('enc:')) return v;
+  try { const { safeStorage } = require('electron'); return safeStorage.decryptString(Buffer.from(v.slice(4), 'base64')); } catch { return ''; }
+}
+// Chromium's network first (uses Windows proxy and certificate settings), plain Node fetch as a backup
+async function xfetch(url, opts) {
+  try { const { net } = require('electron'); return await net.fetch(url, opts); }
+  catch (e) { if (e && e.name === 'AbortError') throw e; return fetch(url, opts); }
+}
+async function aiPost(url, key, body, id) {
+  const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key };
+  if (id === 'openrouter') headers['X-Title'] = 'Praisenter';
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 90000);
+  try {
+    const r = await xfetch(url, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal: ctrl.signal });
+    const txt = await r.text(); let j = null; try { j = JSON.parse(txt); } catch {}
+    if (Array.isArray(j)) j = j[0];
+    if (!r.ok) { const err = new Error((j && j.error && (j.error.message || j.error)) || txt.slice(0, 200) || ('HTTP ' + r.status)); err.status = r.status; throw err; }
+    return j;
+  } finally { clearTimeout(t); }
+}
+// If a model name stops working (they get renamed), pick a current one from the service's list
+async function aiPickModel(id, key) {
+  const pr = AI_PROVIDERS[id];
+  if (!pr.models) return null;
+  const j = await aiPost(pr.models, key, null, id);
+  const ids = ((j && j.data) || []).map(m => String(m.id || '').replace(/^models\//, ''));
+  const bad = /(image|tts|audio|live|embed|vision|guard|whisper|orpheus|native|robotics|computer|nano|veo|imagen|lyria)/i;
+  const want = id === 'gemini' ? [/flash-latest$/, /^gemini-[\d.]+-flash$/, /flash/] : [/gpt-oss-120b/, /llama.*70b/, /qwen/];
+  for (const w of want) { const hit = ids.filter(x => w.test(x) && !bad.test(x)).sort().reverse()[0]; if (hit) return hit; }
+  return null;
+}
+async function aiCall(id, key, model, messages) {
+  const pr = AI_PROVIDERS[id];
+  let use = model || aiModelCache[id] || pr.model;
+  const send = (m) => aiPost(pr.url, key, { model: m, messages, temperature: 0.4 }, id);
+  let j;
+  try { j = await send(use); } catch (err) {
+    if (model || !(err.status === 404 || err.status === 400 && /model/i.test(err.message))) throw err;
+    const alt = await aiPickModel(id, key).catch(() => null);
+    if (!alt || alt === use) throw err;
+    aiModelCache[id] = use = alt;
+    j = await send(use);
+  }
+  const c = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+  if (!c || !String(c).trim()) throw new Error('The AI sent an empty answer. Please ask again.');
+  return String(c).replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+}
+function aiFriendly(err) {
+  if (err.name === 'AbortError') return 'no answer in time. Check the internet connection.';
+  if (err.status === 401 || err.status === 403 || /api.key/i.test(err.message || '')) return 'the key was not accepted. Copy it again from the website and paste it in Settings → Chatbot.';
+  if (err.status === 429) return 'the free limit is used up for now. Wait a minute (or until tomorrow), or add a second free service in Settings → Chatbot.';
+  if (err.status === 404) return 'the AI model name was not found. Clear the “Model” box in Settings → Chatbot to use the default.';
+  if (!err.status) return 'could not reach the internet (' + (err.message || err) + ').';
+  return String(err.message || err).slice(0, 300);
+}
 function getSettings() {
   const s = readJSON(P.settings(), {});
   return {
@@ -442,6 +511,81 @@ function registerIpc() {
   // PowerPoint library with folders
   ipcMain.handle('library:get', () => readJSON(path.join(USER(), 'library.json'), { items: [] }));
   ipcMain.handle('library:set', (e, lib) => { writeJSON(path.join(USER(), 'library.json'), lib); return true; });
+
+  // ---------------------------------------------------------------- free AI chat (Chat tab)
+  const aiPath = () => path.join(USER(), 'ai.json');
+  const readAi = () => { const d = readJSON(aiPath(), {}); return { provider: AI_PROVIDERS[d.provider] ? d.provider : 'gemini', models: d.models || {}, keys: d.keys || {} }; };
+  ipcMain.handle('ai:get', () => {
+    const d = readAi();
+    return {
+      provider: d.provider,
+      providers: Object.fromEntries(Object.entries(AI_PROVIDERS).map(([id, pr]) => [id, { name: pr.name, defaultModel: pr.model, model: d.models[id] || '', hasKey: !!decKey(d.keys[id]) }])),
+    };
+  });
+  ipcMain.handle('ai:set', (e, patch) => {
+    const d = readAi();
+    if (patch.provider && AI_PROVIDERS[patch.provider]) d.provider = patch.provider;
+    if (patch.id && AI_PROVIDERS[patch.id]) {
+      if ('key' in patch) d.keys[patch.id] = encKey(String(patch.key || '').trim());
+      if ('model' in patch) d.models[patch.id] = String(patch.model || '').trim();
+    }
+    writeJSON(aiPath(), d);
+    return true;
+  });
+  ipcMain.handle('ai:keyPage', (e, id) => { const pr = AI_PROVIDERS[id]; if (pr) shell.openExternal(pr.keyPage); });
+  ipcMain.handle('ai:test', async (e, id) => {
+    const d = readAi(), key = decKey(d.keys[id]);
+    if (!key) return { error: 'Paste the key first.' };
+    try { await aiCall(id, key, d.models[id], [{ role: 'user', content: 'Reply with the single word: Amen' }]); return { ok: true }; }
+    catch (err) { return { error: aiFriendly(err) }; }
+  });
+  // Voice: speech to text (Groq Whisper or Gemini, both free with their keys)
+  ipcMain.handle('ai:transcribe', async (e, b64wav) => {
+    const d = readAi();
+    const can = ['gemini', 'groq'].filter(id => decKey(d.keys[id]));
+    if (!can.length) return { error: 'novoice' };
+    if (can.includes(d.provider)) can.sort((a, b) => (b === d.provider) - (a === d.provider));
+    const errors = [];
+    for (const id of can) {
+      try {
+        const key = decKey(d.keys[id]);
+        if (id === 'groq') {
+          const fd = new FormData();
+          fd.append('file', new Blob([Buffer.from(b64wav, 'base64')], { type: 'audio/wav' }), 'speech.wav');
+          fd.append('model', 'whisper-large-v3-turbo');
+          fd.append('response_format', 'json');
+          const r = await xfetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: fd });
+          const j = await r.json().catch(() => null);
+          if (!r.ok) { const err = new Error((j && j.error && j.error.message) || 'HTTP ' + r.status); err.status = r.status; throw err; }
+          return { text: String((j && j.text) || '').trim() };
+        }
+        const model = d.models.gemini || aiModelCache.gemini || AI_PROVIDERS.gemini.model;
+        const r = await xfetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents: [{ parts: [
+            { text: 'Transcribe exactly what is said in this recording. The speaker may use English, Tagalog/Filipino or Hiligaynon. Reply with only the words that were said, nothing else. If nobody speaks, reply with an empty answer.' },
+            { inline_data: { mime_type: 'audio/wav', data: b64wav } }] }], generationConfig: { temperature: 0 } }),
+        });
+        const j = await r.json().catch(() => null);
+        if (!r.ok) { const err = new Error((j && j.error && j.error.message) || 'HTTP ' + r.status); err.status = r.status; throw err; }
+        const parts = (j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
+        return { text: parts.map(x => x.text || '').join('').trim() };
+      } catch (err) { errors.push(`${AI_PROVIDERS[id].name}: ${aiFriendly(err)}`); }
+    }
+    return { error: errors.join('\n') };
+  });
+  ipcMain.handle('ai:chat', async (e, messages) => {
+    const d = readAi();
+    // the chosen service first; if it fails (e.g. free limit reached), any other service that has a key
+    const order = [d.provider, ...Object.keys(AI_PROVIDERS).filter(x => x !== d.provider)].filter(id => decKey(d.keys[id]));
+    if (!order.length) return { error: 'nokey' };
+    const errors = [];
+    for (const id of order) {
+      try { return { text: await aiCall(id, decKey(d.keys[id]), d.models[id], messages), provider: AI_PROVIDERS[id].name }; }
+      catch (err) { errors.push(`${AI_PROVIDERS[id].name}: ${aiFriendly(err)}`); }
+    }
+    return { error: errors.join('\n') };
+  });
   ipcMain.handle('songs:save', (e, song) => {
     const songs = getSongs();
     song = SongModel.ensureSections(song);

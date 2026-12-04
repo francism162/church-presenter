@@ -78,8 +78,8 @@ section { min-height: 0; overflow: hidden; display: flex; flex-direction: column
 .settings .preview.small { width: 100%; }
 .service li .ty { font-size: 11px; color: #9ab; width: 50px; text-transform: uppercase; }
 .brand { display: flex; align-items: center; gap: 8px; } .brand img { width: 26px; height: 26px; }
-.tabs { grid-template-columns: repeat(5, 1fr); }
-.tabs.sub { grid-template-columns: repeat(6, 1fr); margin-bottom: 10px; }
+.tabs { grid-template-columns: repeat(6, 1fr); }
+.tabs.sub { grid-template-columns: repeat(7, 1fr); margin-bottom: 10px; }
 .tabs button { font-size: 12.5px; padding: 12px 2px; }
 .stab { display: none; flex-direction: column; gap: 8px; } .stab.active { display: flex; }
 .slots { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
@@ -182,3 +182,45 @@ section { min-height: 0; overflow: hidden; display: flex; flex-direction: column
 .fixedfields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .fixedfields label.check { grid-column: 1 / -1; }
 .dialog textarea.fixarea { height: 90px; font-family: inherit; }
+
+/* chat */
+#left .tabs button { font-size: 12px; padding: 12px 0; }
+.chatlog { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 2px; border: 1px solid #262a31; border-radius: 6px; padding: 8px; }
+.msg { max-width: 92%; padding: 8px 10px; border-radius: 10px; line-height: 1.45; font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.user { align-self: flex-end; background: #24365a; border: 1px solid #2f6fde; }
+.msg.bot { align-self: flex-start; background: #1d2026; border: 1px solid #353a43; }
+.msg.err { align-self: stretch; background: #3a1d1d; border: 1px solid #a33; font-size: 12.5px; }
+.msg.wait { color: #889; font-style: italic; }
+.msg .via { display: block; font-size: 10.5px; color: #667; margin-top: 4px; }
+.msg b { color: #fff; }
+.vref { display: inline-flex; align-items: center; border: 1px solid #f39c12; border-radius: 6px; overflow: hidden; margin: 1px 2px; vertical-align: baseline; white-space: nowrap; }
+.vref span { padding: 0 6px; cursor: pointer; color: #ffd479; font-weight: 600; }
+.vref span:hover { background: #3a2a12; }
+.vref .go { border-left: 1px solid #f39c12; color: #fff; background: #3a2a12; }
+.vref .go:hover { background: #f39c12; color: #111; }
+.chatin { display: flex; gap: 6px; align-items: stretch; }
+.chatin textarea { flex: 1; resize: none; height: 58px; }
+.chatempty { color: #889; font-size: 13px; padding: 10px; line-height: 1.5; }
+.chatempty .ex { display: block; margin: 4px 0; color: #9ab; cursor: pointer; } .chatempty .ex:hover { color: #fff; }
+.aiprov { display: flex; flex-direction: column; gap: 10px; }
+.aicard { border: 1px solid #353a43; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.aicard.on { border-color: #2f6fde; box-shadow: 0 0 0 1px #2f6fde; }
+.aicard .top { display: flex; align-items: center; gap: 8px; }
+.aicard .top b { font-size: 15px; } .aicard .rec { font-size: 11px; background: #1f7a3c; padding: 1px 7px; border-radius: 99px; }
+.aicard .ok { color: #6fdc8c; font-size: 12px; }
+.aicard ol { margin: 0; padding-left: 20px; color: #bbc; font-size: 12.5px; line-height: 1.6; }
+.aicard .keyrow { display: grid; grid-template-columns: 1fr 200px auto auto; gap: 6px; align-items: center; }
+.aicard .res { font-size: 12px; }
+
+.speak { font-size: 12px; color: #aab; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.chatbtns { display: flex; flex-direction: column; gap: 4px; }
+.chatbtns .btn { padding: 4px 9px; flex: 1; }
+#chatMic.rec { background: #c0392b; border-color: #e74c3c; animation: blink 1s infinite; }
+#chatCall.on { background: #1f7a3c; border-color: #2ecc71; }
+@keyframes blink { 50% { opacity: .6; } }
+.callbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: #16301f; border: 1px solid #2ecc71; font-size: 13px; }
+.callbar .pulse { width: 10px; height: 10px; border-radius: 50%; background: #2ecc71; animation: blink 1s infinite; }
+.callbar.speaking { background: #1d2a40; border-color: #2f6fde; } .callbar.speaking .pulse { background: #2f6fde; }
+.callbar.thinking .pulse { background: #f39c12; }
+#left .tabs button { font-size: 11.5px; padding: 12px 0; white-space: nowrap; letter-spacing: -.2px; }
+.row label.speak { flex-direction: row; flex: none; font-size: 12px; }

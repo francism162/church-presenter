@@ -28,6 +28,7 @@
       <button data-tab="bible">📖 Bible</button>
       <button data-tab="media">🖥 PPT</button>
       <button data-tab="service">☰ Service</button>
+      <button data-tab="chat">💬 Chat</button>
     </nav>
 
     <div class="tab active" id="tab-worship">
@@ -91,6 +92,23 @@
       </div>
       <ul id="serviceList" class="list service"></ul>
       <p class="hint">Plan the service ahead: use “Add to service” on any song, verse or presentation, or the WS · OP · BR… buttons at the bottom of the PPT tab.</p>
+    </div>
+
+    <div class="tab" id="tab-chat">
+      <div class="row"><b class="grow">Bible &amp; church helper</b>
+        <label class="check speak" title="Read the answers aloud"><input type="checkbox" id="chatSpeak"> 🔊 Read aloud</label>
+        <button id="chatNew" class="btn small" title="Start a new conversation">New chat</button><button id="chatSetup" class="btn small" title="Chatbot settings">⚙</button></div>
+      <div id="callBar" class="callbar hidden"><span class="pulse"></span><span id="callState" class="grow">Listening…</span><button id="callEnd" class="btn small danger">End talk</button></div>
+      <div id="chatLog" class="chatlog"></div>
+      <div class="chatin">
+        <textarea id="chatInput" rows="2" placeholder="Ask about the Bible, faith or church… (Enter = send)"></textarea>
+        <div class="chatbtns">
+          <button id="chatMic" class="btn" title="Hold to talk: click, speak your question, click again to send">🎤</button>
+          <button id="chatCall" class="btn" title="Talk mode: a hands-free conversation. It listens, answers out loud, then listens again.">📞</button>
+        </div>
+        <button id="chatSend" class="btn primary">Send</button>
+      </div>
+      <p class="hint">Verses in the answer become buttons: click 📖 to open them, ▶ to show them on the projector. Answers come from AI and can be wrong, so check them with your Bible.</p>
     </div>
   </section>
 
@@ -164,6 +182,7 @@
     <button data-st="bible">📖 Bible look</button>
     <button data-st="fixed">☰ Service slides</button>
     <button data-st="logo">★ Logo</button>
+    <button data-st="chat">💬 Chatbot</button>
     <button data-st="bibles">Bible versions</button>
     <button data-st="other">Other</button>
   </nav>
@@ -192,6 +211,15 @@
       <ul id="fixedList" class="list plain fixedlist"></ul>
       <div class="fixedmain"><div id="fixedFields" class="fixedfields"></div><div id="fixedThemeEd"></div></div>
     </div>
+  </div>
+  <div class="stab" id="st-chat">
+    <p class="hint">The Chat tab uses a free AI service on the internet. Pick one, get a free key (no credit card), paste it and click Test. You can add keys for two or three services: if one has reached its free limit, Praisenter uses the next one automatically.</p>
+    <div id="aiProviders" class="aiprov"></div>
+    <h4>Voice</h4>
+    <p class="hint">🎤 and 📞 in the Chat tab need a <b>Gemini</b> or <b>Groq</b> key (both free) to understand speech. Answers are read aloud by Windows itself (free, works offline).</p>
+    <div class="row"><label>Reading voice<select id="ttsVoice"></select></label><label>Speed<input type="range" id="ttsRate" min="0.6" max="1.6" step="0.1"></label><button id="ttsTest" class="btn small">▶ Try the voice</button></div>
+    <p class="hint">Tip: for a Filipino voice, add one in Windows Settings → Time &amp; language → Speech → Add voices (if Windows offers Filipino). If the 🎤 hears nothing, allow the microphone in Windows Settings → Privacy &amp; security → Microphone → “Let desktop apps access your microphone”.</p>
+    <p class="hint">Free services may use the questions to improve their AI, so don't type private things (for example, people's names from prayer requests). The chatbot only answers questions about the Bible, faith and church.</p>
   </div>
   <div class="stab" id="st-logo">
     <div class="row">

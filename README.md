@@ -158,6 +158,24 @@ Change the words and look of these slides in **⚙ Settings → Service slides**
 - **Bible versions**: see the list of installed Bibles and add new ones.
 - **Other**: how many lines fit on one lyric slide, and how long parts are split.
 
+## 10. Chat (Bible and church helper)
+
+The **💬 Chat** tab is a small AI helper for questions about the Bible, faith and church (for example "verses about hope", "ideas for a Christmas service", "Ano ang kahulugan ng Juan 3:16?"). It answers in English, Tagalog or Hiligaynon. It politely refuses anything else, such as homework.
+
+- Bible references in the answer become buttons: **📖** opens the verse in the middle, **▶** puts it on the projector right away.
+- **🎤** click, speak your question, click again: it is written down and sent.
+- **📞 Talk mode:** a hands-free conversation. It listens, answers out loud, then listens again. Click **End talk** (or say "bye") to stop.
+- **🔊 Read aloud** reads every answer with the voices built into Windows.
+- Answers come from AI and can be wrong, so check them with your Bible.
+
+**Set it up once (free, about 2 minutes):** ⚙ Settings → **💬 Chatbot**. Google Gemini is recommended:
+1. Click **Get a free key…** (Google AI Studio opens in your browser).
+2. Sign in with any Gmail account.
+3. Click **Create API key**, then **Copy**.
+4. Paste it in the Key box in Praisenter and click **Test**.
+
+No credit card is needed. You can also add free keys for **Groq** and **OpenRouter**; if one service reaches its free daily limit, Praisenter switches to the next one by itself. Voice (🎤 and 📞) needs a Gemini or Groq key. Free services may use the questions to improve their AI, so don't type private information.
+
 ## Troubleshooting
 
 - **Projector shows my desktop and not the slides:** press Windows+P, choose **Extend**, then click **Turn off** and **Turn on** at the top of the app.
