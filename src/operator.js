@@ -774,6 +774,11 @@ async function init() {
   };
   $('#displaySelect').onchange = e => saveSettings({ outputDisplayId: Number(e.target.value) });
   bridge.on('output:status', renderOutputStatus);
+  bridge.on('songs:changed', async () => { await loadSongs(); renderSlots(); if (S.current && S.current.kind === 'song') { const f = S.songs.find(x => x.id === S.current.song.id); if (f) showItem(songItem(f, S.current.slot)); } });
+  bridge.on('bibles:changed', async () => { S.structure = {}; await loadBibles(); toast('Bible versions updated from the Bibles folder'); });
+  $('#songFolder').onclick = () => bridge.invoke('folders:open', 'songs');
+  $('#biFolder').onclick = () => bridge.invoke('folders:open', 'bibles');
+  bridge.invoke('folders:paths').then(p => { if (p) { $('#biFolderPath').textContent = p.bibles; $('#songFolder').title = 'Open ' + p.songs + ' (drop .md song files there)'; } });
   bridge.on('output:key', key => handleKey(key));
   renderOutputStatus(await bridge.invoke('output:status'));
 

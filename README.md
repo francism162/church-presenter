@@ -75,7 +75,9 @@ The free Hiligaynon Bible is **Ang Pulong Sang Dios (Biblica® Libre)**. Biblica
 
 ### Adding any other Bible version later
 
-Go to **⚙ Settings**, then **Bible versions**. Type a short name, a full name and the language, then click **Choose Bible file and add it…**. Praisenter reads USFM zip files (ebible.org), Zefania or OSIS XML files, VPL text files and JSON files.
+**Easiest:** drop the Bible file into `Documents\Praisenter\Bibles` (Settings, then Bible versions, then **📂 Open Bibles folder**). Name it `SHORTNAME - Full name - Language`, for example `HIL - Ang Pulong Sang Dios - Hiligaynon.zip`. Praisenter adds it within a few seconds. Delete the file to remove that version.
+
+**Or** go to **⚙ Settings**, then **Bible versions**. Type a short name, a full name and the language, then click **Choose Bible file and add it…**. Praisenter reads USFM zip files (ebible.org), Zefania or OSIS XML files, VPL text files and JSON files.
 
 Popular modern versions such as NIV, NKJV, ESV, MBBTAG (Magandang Balita) and ASND are copyrighted. They are not included and need permission from their publishers. If your church gets a licensed file, add it as described above.
 
@@ -100,6 +102,23 @@ Popular modern versions such as NIV, NKJV, ESV, MBBTAG (Magandang Balita) and AS
   If you write the chorus once, the app shows it again after every verse. You can turn that off in the editor.
 - Search by **title or lyrics** in the first box. To pick the right "Praise" when several songs share a title, type the **author** in the second box.
 - **+ Many titles** adds a whole list of songs at once, one per line, for example `Way Maker - Sinach`. They are created without lyrics. Open each one, click **🔍 Find lyrics online**, copy the lyrics from the web page and paste them in. Pasted lyrics are tidied up automatically: "Verse 1:" and "Chorus" become labels, and chord lines are removed.
+- **Songs folder (📂 Songs folder button):** every song is also a file in `Documents\Praisenter\Songs`. Put a `.md` (markdown) or `.txt` file there and the song appears in Praisenter by itself. Edit or delete the file and the app follows. The file looks like this (see `_TEMPLATE - copy me.md` in that folder):
+
+  ```
+  # Way Maker
+  Author: Sinach
+
+  ## Verse 1
+  ...lyrics...
+
+  ## Chorus
+  ...lyrics...
+
+  ## Bridge
+  ...lyrics...
+  ```
+
+  Your church's 59 usual songs are already there as files with the title and author. Only the lyrics need to be pasted in.
 - **Import** loads `.txt` files. Use one song per file (the file name becomes the title), or put many songs in one file separated by a line with `---`. Each song can start with `Title: ...` and `Author: ...` lines.
 - **Backup** saves all songs into one file. Use **Import** on another computer to load that file.
 

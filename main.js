@@ -5,6 +5,8 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const JSZip = require('jszip');
 const Books = require('./src/books.js');
+const Folders = require('./folders.js');
+let folders = null;
 
 let operatorWin = null;
 let outputWin = null;
@@ -63,6 +65,7 @@ function getSettings() {
 }
 
 // ---------------- songs ----------------
+function setSettingsRaw(patch) { const cur = readJSON(P.settings(), {}); writeJSON(P.settings(), { ...cur, ...patch }); }
 function getSongs() {
   let songs = readJSON(P.songs(), null);
   if (!songs) {
@@ -402,6 +405,11 @@ function registerIpc() {
   ipcMain.handle('songs:list', () => getSongs());
   ipcMain.handle('songs:save', (e, song) => {
     const songs = getSongs();
+    const oldId = song.id;
+    if (folders && (!song.id || String(song.id).startsWith('file:'))) {
+      song = folders.saveSongFile(song);           // songs live as .md files in Documents\Praisenter\Songs
+      if (oldId && oldId !== song.id) { const k = songs.findIndex(s => s.id === oldId); if (k >= 0) songs.splice(k, 1); }
+    }
     if (!song.id) song.id = newId();
     const i = songs.findIndex(s => s.id === song.id);
     if (i >= 0) songs[i] = song; else songs.push(song);
@@ -410,11 +418,21 @@ function registerIpc() {
   });
   ipcMain.handle('songs:saveMany', (e, list) => {
     const songs = getSongs();
-    for (const song of list) { if (!song.id) song.id = newId(); songs.push(song); }
+    for (let song of list) {
+      if (folders) song = folders.saveSongFile(song);
+      if (!song.id) song.id = newId();
+      if (!songs.some(s => s.id === song.id)) songs.push(song);
+    }
     writeJSON(P.songs(), songs);
     return list.length;
   });
-  ipcMain.handle('songs:delete', (e, id) => { writeJSON(P.songs(), getSongs().filter(s => s.id !== id)); return true; });
+  ipcMain.handle('songs:delete', (e, id) => {
+    const song = getSongs().find(s => s.id === id);
+    if (song && song.file && fs.existsSync(song.file)) fs.unlinkSync(song.file);
+    writeJSON(P.songs(), getSongs().filter(s => s.id !== id)); return true;
+  });
+  ipcMain.handle('folders:open', (e, which) => { if (folders) shell.openPath(which === 'bibles' ? folders.biblesDir : folders.songsDir); });
+  ipcMain.handle('folders:paths', () => folders ? { songs: folders.songsDir, bibles: folders.biblesDir } : null);
   ipcMain.handle('songs:import', async () => {
     const r = await dialog.showOpenDialog(operatorWin, { title: 'Import songs', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Song files', extensions: ['txt', 'json'] }] });
     if (r.canceled) return 0;
@@ -543,6 +561,16 @@ app.whenReady().then(() => {
   migrateOldData();
   Menu.setApplicationMenu(null);
   registerIpc();
+  getSongs();   // make sure the song library exists before the Songs folder is read
+  try {
+    folders = Folders.setup({
+      app, readJSON, writeJSON, songsFile: P.songs, importBible, bibleUserDir: P.bibles,
+      onSongsChanged: () => sendOperator('songs:changed'),
+      onBiblesChanged: () => { bibleIndex = null; sendOperator('bibles:changed'); },
+      seedList: readJSON(path.join(__dirname, 'data', 'church-songs.json'), []),
+      getSettings, setSettings: setSettingsRaw,
+    });
+  } catch (e) { console.error('folders', e); }
   createOperator();
   if (getSettings().outputEnabled) createOutput();
   const refresh = () => { positionOutput(); sendOperator('output:status', outputStatus()); };

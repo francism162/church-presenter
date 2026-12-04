@@ -44,6 +44,7 @@
         <button id="songTitles" class="btn small" title="Add many song titles at once">+ Many titles</button>
         <button id="songImport" class="btn small" title="Import .txt song files">Import</button>
         <button id="songBackup" class="btn small" title="Save a backup of all songs">Backup</button>
+        <button id="songFolder" class="btn small" title="Open the Songs folder: drop .md song files there">📂 Songs folder</button>
       </div>
       <div id="songCount" class="hint"></div>
       <ul id="songList" class="list"></ul>
@@ -158,7 +159,10 @@ That saved a wretch like me
   <div class="stab" id="st-bibles">
     <h4>Installed Bible versions</h4>
     <ul id="bibleManage" class="list plain"></ul>
-    <h4>Add a Bible version</h4>
+    <h4>Bibles folder (easiest)</h4>
+    <p class="hint">Put a Bible file into the Bibles folder and Praisenter adds it by itself. Name the file like <i>HIL - Ang Pulong Sang Dios - Hiligaynon.zip</i> (short name - full name - language). Delete the file to remove that version.</p>
+    <div class="row"><button id="biFolder" class="btn">📂 Open Bibles folder</button><span id="biFolderPath" class="hint"></span></div>
+    <h4>Or add a Bible version here</h4>
     <p class="hint">You can add any Bible file you have permission to use: USFM zip (from ebible.org), Zefania or OSIS XML, VPL text, or JSON. Fill in the names, then choose the file.</p>
     <div class="grid2">
       <label>Short name<input id="biId" placeholder="e.g. HIL"></label>
