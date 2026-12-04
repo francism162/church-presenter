@@ -21,7 +21,7 @@ exports.default = async function (ctx) {
   if (vi) {
     const v = ctx.packager.appInfo.version.split('.').map(Number);
     vi.setFileVersion(v[0], v[1], v[2], 0); vi.setProductVersion(v[0], v[1], v[2], 0);
-    vi.setStringValues({ lang: 1033, codepage: 1200 }, { FileDescription: 'Church Presenter', ProductName: 'Church Presenter', CompanyName: 'Church Presenter', OriginalFilename: 'Church Presenter.exe', InternalName: 'Church Presenter', LegalCopyright: 'Church Presenter' });
+    vi.setStringValues({ lang: 1033, codepage: 1200 }, { FileDescription: 'Praisenter', ProductName: 'Praisenter', CompanyName: 'Praisenter', OriginalFilename: 'Praisenter.exe', InternalName: 'Praisenter', LegalCopyright: 'Praisenter' });
     vi.outputToResourceEntries(r.entries);
   }
   r.outputResource(exeObj);

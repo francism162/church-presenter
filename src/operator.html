@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>Church Presenter</title>
+<html><head><meta charset="utf-8"><title>Praisenter</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; script-src 'self' file:; worker-src 'self' file: blob:; style-src 'self' 'unsafe-inline'; img-src * file: data: blob:">
 <link rel="stylesheet" href="render.css">
 <link rel="stylesheet" href="operator.css">
 </head>
 <body>
 <header>
-  <div class="brand">✝ Church Presenter</div>
+  <div class="brand"><img src="../build/icon.png" alt=""> Praisenter</div>
   <div class="proj">
     <span id="projStatus" class="pill">Projector</span>
     <select id="displaySelect" title="Which screen is the projector"></select>
@@ -23,19 +23,29 @@
 <main>
   <section id="left">
     <nav class="tabs">
-      <button data-tab="songs" class="active">♪ Songs</button>
+      <button data-tab="worship" class="active">🎤 Worship</button>
+      <button data-tab="songs">♪ Songs</button>
       <button data-tab="bible">📖 Bible</button>
-      <button data-tab="media">🖥 PowerPoint</button>
+      <button data-tab="media">🖥 PPT</button>
       <button data-tab="service">☰ Service</button>
     </nav>
 
-    <div class="tab active" id="tab-songs">
-      <input id="songSearch" class="search" placeholder="Search songs (title or lyrics)…">
+    <div class="tab active" id="tab-worship">
+      <p class="hint">Prepare the praise and worship songs before the service. Each song keeps its own background and font. Press 1 to 5 on the keyboard to jump to a song.</p>
+      <ul id="slotList" class="slots"></ul>
+      <div class="row"><button id="slotClear" class="btn small">Clear all slots</button></div>
+    </div>
+
+    <div class="tab" id="tab-songs">
+      <input id="songSearch" class="search" placeholder="Search title or words from the lyrics…">
+      <input id="songAuthor" class="search" placeholder="Author (optional, e.g. Hillsong)…">
       <div class="row">
         <button id="songNew" class="btn small">+ New song</button>
+        <button id="songTitles" class="btn small" title="Add many song titles at once">+ Many titles</button>
         <button id="songImport" class="btn small" title="Import .txt song files">Import</button>
         <button id="songBackup" class="btn small" title="Save a backup of all songs">Backup</button>
       </div>
+      <div id="songCount" class="hint"></div>
       <ul id="songList" class="list"></ul>
     </div>
 
@@ -46,6 +56,7 @@
       </div>
       <input id="bibleRef" class="search big" placeholder="Type a verse, e.g. John 3:16 or Juan 3:16-18" autocomplete="off">
       <div id="bibleRefHint" class="hint"></div>
+      <p class="hint">Tip: hold <b>Shift</b> (or Ctrl) and click several verses to show them together on one slide.</p>
       <div class="row">
         <select id="bibleBook"></select>
       </div>
@@ -84,6 +95,7 @@
   </section>
 
   <section id="right">
+    <div class="wbar"><span>Worship set</span><span id="wbarBtns"></span></div>
     <div class="pv-label"><span class="dot"></span> LIVE on projector <span id="liveMode" class="mode"></span></div>
     <div class="preview" id="livePv"><div class="stage" id="liveStage"></div></div>
     <div class="row nav">
@@ -119,6 +131,10 @@ That saved a wretch like me
 …"></textarea>
   </label>
   <p class="hint">Leave an empty line between slides. You can label parts with [Verse 1], [Chorus], [Bridge].</p>
+  <div class="row">
+    <button id="sFind" class="btn small">🔍 Find lyrics online</button>
+    <button id="sTidy" class="btn small" title="Clean up lyrics pasted from a website">✨ Tidy pasted lyrics</button>
+  </div>
   <label class="check"><input type="checkbox" id="sRepeat" checked> Show the chorus again after every verse</label>
   <div class="row end">
     <button id="sDelete" class="btn danger">Delete</button>
@@ -130,48 +146,60 @@ That saved a wretch like me
 
 <!-- Settings -->
 <div class="modal hidden" id="setModal"><div class="dialog wide">
-  <h3>Settings</h3>
-  <div class="settings">
-    <div>
-      <h4>Look of lyrics and verses</h4>
-      <label>Background colour <input type="color" id="tBg"></label>
-      <label>Background picture
-        <span class="row"><button id="tBgPick" class="btn small">Choose…</button><button id="tBgClear" class="btn small">Remove</button></span>
-        <span id="tBgName" class="hint"></span></label>
-      <label>Darken picture <input type="range" id="tDim" min="0" max="0.8" step="0.05"></label>
-      <label>Font <select id="tFont"></select></label>
-      <label>Text colour <input type="color" id="tColor"></label>
-      <label>Verse reference colour <input type="color" id="tRef"></label>
-      <label>Largest text size <input type="range" id="tMax" min="50" max="160" step="5"></label>
-      <label class="check"><input type="checkbox" id="tBold"> Bold lyrics</label>
-      <label class="check"><input type="checkbox" id="tUpper"> ALL CAPS lyrics</label>
-      <label class="check"><input type="checkbox" id="tShadow"> Text shadow (easier to read on pictures)</label>
-      <label>Most lines on one lyric slide <input type="number" id="tLines" min="2" max="12"></label>
-      <label>Church logo (for the Logo button)
-        <span class="row"><button id="logoPick" class="btn small">Choose…</button><button id="logoClear" class="btn small">Remove</button></span>
-        <span id="logoName" class="hint"></span></label>
+  <div class="row"><h3 class="grow">Settings</h3><button id="setClose" class="btn primary">Done</button></div>
+  <nav class="tabs sub" id="setTabs">
+    <button data-st="song" class="active">♪ Song look</button>
+    <button data-st="bible">📖 Bible look</button>
+    <button data-st="bibles">Bible versions</button>
+    <button data-st="other">Logo &amp; other</button>
+  </nav>
+  <div class="stab active" id="st-song"><div id="songThemeEd"></div></div>
+  <div class="stab" id="st-bible"><div id="bibleThemeEd"></div></div>
+  <div class="stab" id="st-bibles">
+    <h4>Installed Bible versions</h4>
+    <ul id="bibleManage" class="list plain"></ul>
+    <h4>Add a Bible version</h4>
+    <p class="hint">You can add any Bible file you have permission to use: USFM zip (from ebible.org), Zefania or OSIS XML, VPL text, or JSON. Fill in the names, then choose the file.</p>
+    <div class="grid2">
+      <label>Short name<input id="biId" placeholder="e.g. HIL"></label>
+      <label>Language<select id="biLang"><option>English</option><option>Tagalog</option><option>Hiligaynon</option><option>Cebuano</option><option>Other</option></select></label>
     </div>
-    <div>
-      <h4>Bibles</h4>
-      <ul id="bibleManage" class="list plain"></ul>
-      <h4>Add a Bible translation</h4>
-      <p class="hint">Download a Bible from <b>ebible.org</b> (the “USFM” zip) and pick that file here.</p>
-      <button id="biHil" class="btn small">Get the Hiligaynon Bible (Ang Pulong Sang Dios)…</button>
-      <div class="grid2">
-        <label>Short name<input id="biId" placeholder="e.g. HIL"></label>
-        <label>Language<select id="biLang"><option>English</option><option>Tagalog</option><option>Hiligaynon</option><option>Cebuano</option><option>Other</option></select></label>
-      </div>
-      <label>Full name<input id="biName" placeholder="e.g. Ang Pulong Sang Dios"></label>
-      <label>Licence / copyright<input id="biLic" placeholder="e.g. CC BY-SA 4.0, Biblica"></label>
-      <button id="biPick" class="btn">Choose Bible file and import…</button>
-      <h4>Preview</h4>
-      <div class="preview small" id="setPv"><div class="stage" id="setStage"></div></div>
-    </div>
+    <label>Full name<input id="biName" placeholder="e.g. Ang Pulong Sang Dios"></label>
+    <label>Licence / copyright<input id="biLic" placeholder="e.g. CC BY-SA 4.0, Biblica"></label>
+    <div class="row"><button id="biPick" class="btn primary">Choose Bible file and add it…</button>
+    <button id="biHil" class="btn small">Get the full Hiligaynon Bible (Ang Pulong Sang Dios)…</button></div>
   </div>
-  <div class="row end"><span class="grow"></span><button id="setClose" class="btn primary">Done</button></div>
+  <div class="stab" id="st-other">
+    <label>Church logo (for the Logo button)
+      <span class="row"><button id="logoPick" class="btn small">Choose…</button><button id="logoClear" class="btn small">Remove</button><span id="logoName" class="hint"></span></span></label>
+    <label>Most lines on one lyric slide <input type="number" id="tLines" min="2" max="12" style="width:90px"></label>
+  </div>
+</div></div>
+
+<!-- Add many titles -->
+<div class="modal hidden" id="titlesModal"><div class="dialog">
+  <h3>Add many songs by title</h3>
+  <p class="hint">One song per line. Add the author after a dash if you know it, e.g. <i>Way Maker - Sinach</i>. The songs are created empty; open each one later and paste the lyrics (the 🔍 button helps you find them).</p>
+  <textarea id="titlesText" spellcheck="false" style="height:260px"></textarea>
+  <div class="row end"><span class="grow"></span><button id="titlesCancel" class="btn">Cancel</button><button id="titlesAdd" class="btn primary">Add songs</button></div>
+</div></div>
+
+<!-- Song picker for worship slots -->
+<div class="modal hidden" id="pickModal"><div class="dialog">
+  <h3 id="pickTitle">Pick a song</h3>
+  <div class="grid2"><input id="pickSearch" class="search" placeholder="Title or lyrics…"><input id="pickAuthor" class="search" placeholder="Author…"></div>
+  <ul id="pickList" class="list" style="height:380px"></ul>
+  <div class="row end"><span class="grow"></span><button id="pickCancel" class="btn">Cancel</button></div>
+</div></div>
+
+<!-- Style for one worship slot -->
+<div class="modal hidden" id="slotModal"><div class="dialog wide">
+  <div class="row"><h3 class="grow" id="slotModalTitle">Song style</h3><button id="slotReset" class="btn small">Use song defaults</button><button id="slotDone" class="btn primary">Done</button></div>
+  <div id="slotThemeEd"></div>
 </div></div>
 
 <script src="books.js"></script>
+<script src="backgrounds.js"></script>
 <script src="render.js"></script>
 <script src="operator.js"></script>
 </body></html>

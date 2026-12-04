@@ -1,11 +1,12 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Projector</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; style-src 'self' 'unsafe-inline'; img-src * file: data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; style-src 'self' 'unsafe-inline'; img-src * file: data:; media-src file: data: blob:">
 <link rel="stylesheet" href="render.css">
 <style>
  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
  #holder { position: absolute; left: 0; top: 0; }
 </style></head>
 <body><div id="holder"><div class="stage" id="stage"></div></div>
+<script src="backgrounds.js"></script>
 <script src="render.js"></script>
 <script src="output.js"></script></body></html>

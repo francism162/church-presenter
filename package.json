@@ -1,19 +1,20 @@
 {
-  "name": "church-presenter",
-  "productName": "Church Presenter",
-  "version": "1.0.0",
-  "description": "Lyrics, Bible verses and PowerPoint presentations for church services",
+  "name": "praisenter",
+  "productName": "Praisenter",
+  "version": "1.1.0",
+  "description": "Praisenter: lyrics, Bible verses and PowerPoint for church services",
   "main": "main.js",
-  "author": "Church Presenter",
+  "author": "Praisenter",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win --x64"
   },
   "build": {
-    "appId": "org.church.presenter",
-    "productName": "Church Presenter",
+    "appId": "org.praisenter.app",
+    "productName": "Praisenter",
     "files": [
+      "build/icon.png",
       "main.js",
       "preload.js",
       "src/**",
@@ -49,7 +50,7 @@
       "artifactName": "ChurchPresenter-Setup-${version}.exe"
     },
     "portable": {
-      "artifactName": "ChurchPresenter-Portable-${version}.exe"
+      "artifactName": "Praisenter-Portable-${version}.exe"
     },
     "directories": {
       "output": "dist"

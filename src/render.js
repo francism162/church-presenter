@@ -26,30 +26,42 @@
     box.style.fontSize = best + 'px';
   }
 
+  function layers(stage) {
+    if (!stage._layers) {
+      stage.innerHTML = '';
+      const bg = el('div', 'bglayer'), dim = el('div', 'dim'), fg = el('div', 'fg');
+      stage.append(bg, dim, fg);
+      stage._layers = { bg, dim, fg };
+    }
+    return stage._layers;
+  }
+
   function render(stage, state) {
+    const L = layers(stage);
     const theme = (state && state.theme) || {};
-    stage.innerHTML = '';
-    stage.style.background = theme.bg || '#000';
     const mode = state ? state.mode : 'clear';
     const slide = state && state.slide;
-
-    if (mode === 'black') { stage.style.background = '#000'; return; }
-    if (mode === 'logo') {
-      stage.style.background = '#000';
-      if (state.logo) { const img = el('img', 'logo'); img.src = fileUrl(state.logo); stage.appendChild(img); }
-      return;
+    L.fg.innerHTML = '';
+    stage.style.background = '#000';
+    const hideBg = mode === 'black' || mode === 'logo' || (slide && slide.type === 'image' && mode !== 'clear');
+    L.bg.style.display = hideBg ? 'none' : '';
+    L.dim.style.display = hideBg ? 'none' : '';
+    if (!hideBg) {
+      if (window.Backgrounds) window.Backgrounds.mount(L.bg, theme, fileUrl);
+      L.dim.style.opacity = theme.bgDim ?? 0;
     }
+    // Pause videos that are hidden
+    const vid = L.bg.querySelector('video'); if (vid) { if (hideBg) vid.pause(); else vid.play().catch(() => {}); }
 
-    const isImage = slide && slide.type === 'image' && mode !== 'clear';
-    if (!isImage && theme.bgImage) {
-      const bg = el('div', 'bg'); bg.style.backgroundImage = `url("${fileUrl(theme.bgImage)}")`; stage.appendChild(bg);
-      const dim = el('div', 'dim'); dim.style.opacity = theme.bgDim ?? 0.35; stage.appendChild(dim);
+    if (mode === 'black') return;
+    if (mode === 'logo') {
+      if (state.logo) { const img = el('img', 'logo'); img.src = fileUrl(state.logo); L.fg.appendChild(img); }
+      return;
     }
     if (mode === 'clear' || !slide) return;
 
     if (slide.type === 'image') {
-      stage.style.background = '#000';
-      const img = el('img', 'full'); img.src = fileUrl(slide.src); stage.appendChild(img);
+      const img = el('img', 'full'); img.src = fileUrl(slide.src); L.fg.appendChild(img);
       return;
     }
 
@@ -59,7 +71,7 @@
     wrap.style.color = theme.color || '#fff';
     wrap.style.textAlign = slide.align || theme.align || 'center';
     if (theme.shadow !== false) wrap.classList.add('shadow');
-    stage.appendChild(wrap);
+    L.fg.appendChild(wrap);
 
     const parts = [{ text: slide.text, footer: slide.footer, verseNums: slide.verseNums }];
     if (slide.second) parts.push(slide.second);
@@ -67,16 +79,17 @@
     parts.forEach((p, i) => {
       const area = el('div', 'area' + (parts.length > 1 ? ' half' : ''));
       const box = el('div', 'box', null);
-      box.style.fontWeight = (theme.bold !== false && !isBible) ? '700' : (isBible ? '500' : '400');
+      box.style.fontWeight = theme.bold ? '700' : (isBible ? '500' : '400');
       const txt = (theme.uppercase && !isBible) ? (p.text || '').toUpperCase() : (p.text || '');
       if (isBible && p.verseNums) {
-        // Show small verse numbers inside text
         p.verseNums.forEach((v, j) => {
-          if (v.n != null) { const sup = el('sup', 'vnum', String(v.n)); sup.style.color = theme.refColor || '#ffd479'; box.appendChild(sup); }
+          if (v.n != null && (p.verseNums.length > 1 || parts.length > 1 || theme.verseNumbers !== false)) {
+            const sup = el('sup', 'vnum', String(v.n)); sup.style.color = theme.refColor || '#ffd479'; box.appendChild(sup);
+          }
           box.appendChild(document.createTextNode(v.text + (j < p.verseNums.length - 1 ? ' ' : '')));
         });
       } else box.textContent = txt;
-      if (isBible) box.style.textAlign = parts.length > 1 ? 'left' : 'center';
+      if (isBible) box.style.textAlign = (parts.length > 1 || (p.verseNums && p.verseNums.length > 2)) ? 'left' : 'center';
       area.appendChild(box);
       wrap.appendChild(area);
       if (p.footer) {
@@ -86,10 +99,8 @@
       }
       if (i < parts.length - 1) wrap.appendChild(el('div', 'divider'));
     });
-    // Fit after layout
     const maxF = (theme.maxFont || 100) * (parts.length > 1 ? 0.8 : 1);
-    wrap.querySelectorAll('.box').forEach(b => fit(b, maxF, 18));
-    // Use same size for both halves for a tidy look
+    wrap.querySelectorAll('.box').forEach(b => fit(b, maxF, 16));
     if (parts.length > 1) {
       const sizes = [...wrap.querySelectorAll('.box')].map(b => parseInt(b.style.fontSize));
       const m = Math.min(...sizes);

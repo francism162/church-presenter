@@ -1,4 +1,4 @@
-/* global Books, SlideRender */
+/* global Books, SlideRender, Backgrounds */
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const bridge = window.api;
@@ -31,32 +31,85 @@ function scaleStage(pv, stage) {
 function bibleInfo(id) { return S.bibles.find(b => b.id === id); }
 
 // ---------------------------------------------------------------- output
+function curTheme() { return (S.live && S.live.theme) || S.lastTheme || S.settings.songTheme; }
 function outputState() {
-  const slide = S.live && S.liveIndex >= 0 ? S.live.slides[S.liveIndex] : null;
-  return { mode: S.mode === 'normal' && !slide ? 'clear' : S.mode, slide, theme: S.settings.theme, logo: S.settings.logo };
+  let slide = S.live && S.liveIndex >= 0 ? S.live.slides[S.liveIndex] : null;
+  if (S.multi && S.multi.item === S.live) slide = S.multi.slide;
+  return { mode: S.mode === 'normal' && !slide ? 'clear' : S.mode, slide, theme: curTheme(), logo: S.settings.logo };
 }
 function pushOutput() {
   const st = outputState();
   bridge.send('output:state', st);
   SlideRender.render($('#liveStage'), st);
-  const next = S.live && S.live.slides[S.liveIndex + 1];
-  SlideRender.render($('#nextStage'), next ? { mode: 'normal', slide: next, theme: S.settings.theme } : { mode: 'clear', theme: S.settings.theme });
+  const nextIdx = S.multi && S.multi.item === S.live ? Math.max(...S.multi.idx) + 1 : S.liveIndex + 1;
+  const next = S.live && S.live.slides[nextIdx];
+  SlideRender.render($('#nextStage'), next ? { mode: 'normal', slide: next, theme: curTheme() } : { mode: 'clear', theme: curTheme() });
   $('#btnBlack').classList.toggle('active', S.mode === 'black');
   $('#btnClear').classList.toggle('active', S.mode === 'clear' && !!S.live);
   $('#btnLogo').classList.toggle('active', S.mode === 'logo');
   $('#liveMode').textContent = { black: 'BLACK SCREEN', clear: S.live ? 'TEXT HIDDEN' : '', logo: 'LOGO' }[S.mode] || '';
-  $$('#slides .card').forEach((c, i) => c.classList.toggle('live', S.current === S.live && i === S.liveIndex));
+  const multiHere = S.multi && S.multi.item === S.current;
+  $$('#slides .card').forEach((c, i) => {
+    c.classList.toggle('live', S.current === S.live && !multiHere && i === S.liveIndex);
+    c.classList.toggle('sel2', !!(multiHere && S.multi.idx.has(i)));
+  });
+  $$('#slotList .slot').forEach((el, i) => el.classList.toggle('live', S.live && S.live.slot === i));
+  $$('#wbarBtns button').forEach((b, i) => b.classList.toggle('cur', !!(S.live && S.live.slot === i)));
 }
 function goLive(item, index) {
-  S.live = item; S.liveIndex = index; S.mode = 'normal';
+  S.multi = null;
+  S.live = item; S.liveIndex = index; S.mode = 'normal'; S.lastTheme = item.theme;
   pushOutput();
   const card = $$('#slides .card')[index];
   if (card && S.current === item) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
+// Shift/Ctrl-click: put several verses together on one slide
+function toggleMulti(item, index) {
+  if (!S.multi || S.multi.item !== item) {
+    S.multi = { item, idx: new Set(S.live === item && S.liveIndex >= 0 ? [S.liveIndex] : []) };
+  }
+  if (S.multi.idx.has(index) && S.multi.idx.size > 1) S.multi.idx.delete(index); else S.multi.idx.add(index);
+  const idx = [...S.multi.idx].sort((a, b) => a - b);
+  S.multi.slide = combineSlides(item, idx);
+  S.live = item; S.liveIndex = idx[0]; S.mode = 'normal'; S.lastTheme = item.theme;
+  pushOutput();
+}
+function compactRef(nums) {
+  // [16,17,18,20] -> "16-18, 20"
+  const out = []; let a = nums[0], b = nums[0];
+  for (let i = 1; i <= nums.length; i++) {
+    if (nums[i] === b + 1) { b = nums[i]; continue; }
+    out.push(a === b ? String(a) : `${a}-${b}`); a = b = nums[i];
+  }
+  return out.join(', ');
+}
+function combineSlides(item, idx) {
+  const sl = idx.map(i => item.slides[i]);
+  if (sl.length === 1) return sl[0];
+  const refFor = (key, trans) => {
+    const chs = [...new Set(sl.map(s => s.chapter))];
+    const book = Books.bookName(item.book, langOf(trans));
+    if (chs.length === 1) return `${book} ${chs[0]}:${compactRef(sl.map(s => s.verse))} (${trans})`;
+    return `${book} ${sl[0].chapter}:${sl[0].verse}-${sl[sl.length - 1].chapter}:${sl[sl.length - 1].verse} (${trans})`;
+  };
+  const s = {
+    type: 'text', kind: 'bible', label: 'Several verses',
+    text: sl.map(x => x.text).join(' '), verseNums: sl.flatMap(x => x.verseNums),
+    footer: refFor('main', item.trans[0]),
+  };
+  if (sl.every(x => x.second)) {
+    s.second = { text: sl.map(x => x.second.text).join(' '), verseNums: sl.flatMap(x => x.second.verseNums), footer: refFor('second', item.trans[1]) };
+  }
+  return s;
+}
 function step(d) {
   if (!S.live) { if (S.current && S.current.slides.length) goLive(S.current, 0); return; }
   if (S.mode !== 'normal') { S.mode = 'normal'; pushOutput(); return; }
-  const i = S.liveIndex + d;
+  let i = S.liveIndex + d;
+  if (S.multi && S.multi.item === S.live) {
+    const idx = [...S.multi.idx];
+    i = d > 0 ? Math.max(...idx) + 1 : Math.min(...idx) - 1;
+  }
   if (i < 0 || i >= S.live.slides.length) return;
   goLive(S.live, i);
 }
@@ -70,6 +123,7 @@ function showItem(item) {
   $('#itemEdit').classList.toggle('hidden', item.kind !== 'song');
   $('#itemAdd').classList.toggle('hidden', !item.source);
   const box = $('#slides'); box.innerHTML = '';
+  if (!item.slides.length) box.innerHTML = '<p class="hint">This song has no lyrics yet. Click “✎ Edit song” to paste them in.</p>';
   item.slides.forEach((sl, i) => {
     const c = document.createElement('div'); c.className = 'card';
     const lab = document.createElement('div'); lab.className = 'lab';
@@ -84,12 +138,14 @@ function showItem(item) {
       if (sl.second) { const s2 = document.createElement('div'); s2.className = 'sub'; s2.style.marginTop = '6px'; s2.textContent = sl.second.text; t.appendChild(s2); }
       c.appendChild(t);
     }
-    c.onclick = () => goLive(item, i);
+    c.onclick = (e) => {
+      if (item.kind === 'bible' && (e.shiftKey || e.ctrlKey || e.metaKey)) toggleMulti(item, i);
+      else goLive(item, i);
+    };
     box.appendChild(c);
   });
   pushOutput();
 }
-
 // ---------------------------------------------------------------- songs
 function parseSections(lyrics) {
   const blocks = (lyrics || '').replace(/\r/g, '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
@@ -134,27 +190,74 @@ function songSlides(song) {
   }
   return slides;
 }
-function songItem(song) {
-  return { title: song.title, sub: [song.author, song.copyright].filter(Boolean).join(' · '), kind: 'song', slides: songSlides(song), source: { type: 'song', id: song.id, title: song.title }, song };
+function slotOverride(slot) {
+  const o = {};
+  if (!slot || !slot.style) return o;
+  for (const [k, v] of Object.entries(slot.style)) if (v !== '' && v != null) o[k] = v;
+  return o;
+}
+function songItem(song, slotIndex) {
+  const slot = slotIndex != null ? S.settings.worship[slotIndex] : null;
+  const override = slotOverride(slot);
+  return {
+    title: (slotIndex != null ? `Song ${slotIndex + 1}: ` : '') + song.title,
+    sub: [song.author, song.copyright].filter(Boolean).join(' · '),
+    kind: 'song', slides: songSlides(song), source: { type: 'song', id: song.id, title: song.title }, song,
+    slot: slotIndex, override, theme: { ...S.settings.songTheme, ...override },
+  };
 }
 async function loadSongs() { S.songs = await bridge.invoke('songs:list'); renderSongList(); }
+function matchSongs(q, author) {
+  q = Books.norm(q); author = Books.norm(author);
+  const res = [];
+  for (const s of S.songs) {
+    const t = Books.norm(s.title), a = Books.norm(s.author || ''), l = Books.norm(s.lyrics || '');
+    if (author && !a.includes(author)) continue;
+    let score = 0, snip = '';
+    if (!q) score = 1;
+    else if (t === q) score = 100;
+    else if (t.startsWith(q)) score = 80;
+    else if (t.includes(q)) score = 60;
+    else if (l.includes(q)) {
+      score = 30;
+      const line = (s.lyrics || '').split('\n').find(x => Books.norm(x).includes(q.split(' ')[0]));
+      snip = line ? '…' + line.trim() + '…' : '';
+    } else if (q.split(' ').every(w => t.includes(w) || l.includes(w) || a.includes(w))) score = 10;
+    if (score) res.push({ s, score, snip });
+  }
+  return res.sort((x, y) => y.score - x.score || x.s.title.localeCompare(y.s.title));
+}
+function songLi(r, onClick, onDbl) {
+  const li = document.createElement('li'); li.className = 'song';
+  const noLyrics = !(r.s.lyrics || '').trim();
+  li.innerHTML = `<span class="t"><b>${esc(r.s.title)}</b>${noLyrics ? ' <span class="warn">needs lyrics</span>' : ''}</span><span class="s">${esc(r.s.author || '')}</span>` +
+    (r.snip ? `<span class="snip">${esc(r.snip)}</span>` : '');
+  li.onclick = () => onClick(li);
+  if (onDbl) li.ondblclick = onDbl;
+  return li;
+}
 function renderSongList() {
-  const q = Books.norm($('#songSearch').value);
   const list = $('#songList'); list.innerHTML = '';
-  const songs = S.songs.filter(s => !q || Books.norm(s.title).includes(q) || Books.norm(s.lyrics).includes(q))
-    .sort((a, b) => {
-      if (q) { const at = Books.norm(a.title).includes(q), bt = Books.norm(b.title).includes(q); if (at !== bt) return at ? -1 : 1; }
-      return a.title.localeCompare(b.title);
-    });
-  songs.forEach(s => {
-    const li = document.createElement('li');
-    li.innerHTML = `<span class="t">${esc(s.title)}</span><span class="s">${esc(s.author || '')}</span>`;
+  const res = matchSongs($('#songSearch').value, $('#songAuthor').value);
+  res.forEach(r => {
+    const li = songLi(r, (li) => { $$('#songList li').forEach(x => x.classList.remove('sel')); li.classList.add('sel'); showItem(songItem(r.s)); },
+      () => addToService({ type: 'song', id: r.s.id, title: r.s.title }));
     li.title = 'Click to open. Double-click to add to the service.';
-    li.onclick = () => { $$('#songList li').forEach(x => x.classList.remove('sel')); li.classList.add('sel'); showItem(songItem(s)); };
-    li.ondblclick = () => addToService({ type: 'song', id: s.id, title: s.title });
     list.appendChild(li);
   });
-  if (!songs.length) list.innerHTML = '<li class="s">No songs found. Click “+ New song” to add one.</li>';
+  $('#songCount').textContent = `${res.length} of ${S.songs.length} songs`;
+  if (!res.length) list.innerHTML = '<li class="s">No songs found. Click “+ New song” to add one.</li>';
+}
+function tidyLyrics(text) {
+  let t = text.replace(/\r/g, '').replace(/[ \t]+$/gm, '').replace(/^\s+|\s+$/g, '');
+  // Turn "Verse 1:" / "CHORUS" style headings into [Verse 1] / [Chorus]
+  t = t.replace(/^\(?\s*((?:verse|chorus|refrain|bridge|pre-?chorus|tag|ending|intro|outro|koro)\s*\d*)\s*\)?\s*:?\s*$/gim,
+    (m, l) => '[' + l.trim().toLowerCase().replace(/^./, c => c.toUpperCase()) + ']');
+  // Remove guitar chord lines (lines made only of chords)
+  t = t.split('\n').filter(l => !/^\s*(?:[A-G](?:#|b)?(?:m|maj|min|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?)?\s*)+$/.test(l) || !l.trim()).join('\n');
+  // Make sure a blank line comes before every [Label]
+  t = t.replace(/([^\n])\n(\[[^\]]+\])/g, '$1\n\n$2');
+  return t.replace(/\n{3,}/g, '\n\n');
 }
 let editingSong = null;
 function openSongEditor(song) {
@@ -172,10 +275,11 @@ async function saveSong() {
   const saved = await bridge.invoke('songs:save', song);
   $('#songModal').classList.add('hidden');
   await loadSongs();
-  showItem(songItem(saved));
+  renderSlots();
+  const slot = S.settings.worship.findIndex(w => w && w.songId === saved.id);
+  showItem(songItem(saved, S.current && S.current.slot === slot && slot >= 0 ? slot : undefined));
   toast('Song saved');
 }
-
 // ---------------------------------------------------------------- bible
 async function loadBibles() {
   S.bibles = await bridge.invoke('bible:list');
@@ -249,7 +353,7 @@ async function getVerses(id, ref) {
 async function openPassage(ref, goLiveNow) {
   const main = S.settings.bibleMain, second = S.settings.bibleSecond;
   const st = await ensureStructure(main);
-  if (!st || !st[ref.book] || !st[ref.book].length) { toast('That book is not in this Bible version.', true); return; }
+  if (!st || !st[ref.book] || !st[ref.book].length) { toast('That book is not in this Bible version yet. Pick another version.', true); return; }
   const maxCh = st[ref.book].length;
   if (ref.chapter > maxCh) { toast(`${Books.bookName(ref.book, langOf(main))} has only ${maxCh} chapters.`, true); return; }
   S.bibleBook = ref.book; S.bibleChapter = ref.chapter;
@@ -264,7 +368,7 @@ async function openPassage(ref, goLiveNow) {
   const lang1 = langOf(main), lang2 = langOf(second);
   const slides = verses.map(v => {
     const s = {
-      type: 'text', kind: 'bible', label: `${v.chapter}:${v.verse}`,
+      type: 'text', kind: 'bible', label: `${v.chapter}:${v.verse}`, chapter: v.chapter, verse: v.verse,
       text: v.text, verseNums: [{ n: v.verse, text: v.text }],
       footer: `${refText(ref.book, v.chapter, v.verse, null, lang1)} (${main})`,
     };
@@ -273,11 +377,13 @@ async function openPassage(ref, goLiveNow) {
     return s;
   });
   const title = wholeChapter ? refText(ref.book, ref.chapter, null, null, lang1) : refText(ref.book, ref.chapter, ref.verseStart, ref.verseEnd, lang1, ref.endChapter);
-  const item = { title: `${title} (${main}${second ? ' + ' + second : ''})`, sub: 'Click a verse to show it. → / Space for the next verse.', kind: 'bible', slides, source: { type: 'bible', ref, title } };
+  const item = {
+    title: `${title} (${main}${second ? ' + ' + second : ''})`, sub: 'Click a verse to show it. Shift+click to add more verses to the same slide. → / Space for the next verse.',
+    kind: 'bible', slides, book: ref.book, trans: [main, second], theme: S.settings.bibleTheme, source: { type: 'bible', ref, title },
+  };
   showItem(item);
   if (goLiveNow && !wholeChapter) goLive(item, 0);
-  else if (!wholeChapter) { /* reference given: jump list to it */ }
-  else if (ref.verseStart == null) $('#slides').scrollTop = 0;
+  else if (wholeChapter) $('#slides').scrollTop = 0;
 }
 function onRefInput() {
   const r = Books.parseReference($('#bibleRef').value);
@@ -356,7 +462,7 @@ async function openMedia(file) {
       r = { ...r, kind: 'images', slides: paths.map(src => ({ type: 'image', src })) };
     }
     const slides = r.slides.map((s, i) => ({ ...s, label: 'Slide ' + (i + 1) }));
-    const item = { title: r.title, sub: r.warning || (r.via ? `Opened with ${r.via}` : ''), kind: 'media', slides, source: { type: 'media', path: file, title: r.title }, path: file };
+    const item = { title: r.title, sub: r.warning || (r.via ? `Opened with ${r.via}` : ''), kind: 'media', slides, theme: S.settings.bibleTheme, source: { type: 'media', path: file, title: r.title }, path: file };
     const ex = S.media.findIndex(m => m.path === file);
     if (ex >= 0) S.media[ex] = item; else S.media.push(item);
     renderMediaList();
@@ -409,42 +515,127 @@ async function openServiceItem(it) {
 }
 
 // ---------------------------------------------------------------- settings
-const FONTS = ['Segoe UI', 'Arial', 'Calibri', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Georgia', 'Times New Roman', 'Cambria', 'Century Gothic', 'Franklin Gothic Medium', 'Impact', 'Montserrat', 'Open Sans'];
+const FONTS = ['Segoe UI', 'Segoe UI Semibold', 'Segoe UI Black', 'Arial', 'Arial Black', 'Calibri', 'Candara', 'Corbel', 'Verdana', 'Tahoma', 'Trebuchet MS',
+  'Franklin Gothic Medium', 'Century Gothic', 'Gill Sans MT', 'Bahnschrift', 'Impact', 'Georgia', 'Times New Roman', 'Cambria', 'Constantia', 'Palatino Linotype',
+  'Book Antiqua', 'Garamond', 'Bookman Old Style', 'Lucida Bright', 'Segoe Script', 'Lucida Handwriting', 'Brush Script MT', 'Comic Sans MS', 'Montserrat', 'Open Sans'];
+function refreshThemes() {
+  for (const it of [S.live, S.current]) {
+    if (!it) continue;
+    if (it.kind === 'song') it.theme = { ...S.settings.songTheme, ...(it.slot != null ? slotOverride(S.settings.worship[it.slot]) : {}) };
+    else it.theme = S.settings.bibleTheme;
+  }
+  if (S.live) S.lastTheme = S.live.theme;
+}
 async function saveSettings(patch) {
   S.settings = await bridge.invoke('settings:set', patch);
-  pushOutput(); renderSettingsPreview();
-  if (S.current && S.current.kind === 'song' && 'maxLinesPerSlide' in patch) showItem(songItem(S.current.song));
+  refreshThemes();
+  pushOutput();
+  if (S.current && S.current.kind === 'song' && 'maxLinesPerSlide' in patch) showItem(songItem(S.current.song, S.current.slot));
+  if ('worship' in patch || 'songTheme' in patch) renderSlots();
 }
-function renderSettingsPreview() {
-  const sample = (S.live && S.live.slides[S.liveIndex]) || { type: 'text', kind: 'song', text: 'Amazing grace how sweet the sound\nThat saved a wretch like me\nI once was lost but now am found\nWas blind but now I see' };
-  SlideRender.render($('#setStage'), { mode: 'normal', slide: sample, theme: S.settings.theme });
-  scaleStage($('#setPv'), $('#setStage'));
+// ---------------------------------------------------------------- theme editor (used for songs, Bible and each worship slot)
+function miniStage(holder, scale) {
+  const st = document.createElement('div'); st.className = 'stage';
+  st.style.transform = `scale(${scale})`;
+  holder.appendChild(st);
+  return st;
 }
+function buildThemeEditor(container, opts) {
+  // opts: { get: () => theme, base: () => theme|null (slot mode), set: patch => Promise, kind: 'song'|'bible', sample }
+  container.innerHTML = '';
+  const ed = document.createElement('div'); ed.className = 'ted';
+  const left = document.createElement('div'); const right = document.createElement('div'); right.className = 'fields';
+  ed.append(left, right); container.appendChild(ed);
+  const slotMode = !!opts.base;
+  left.innerHTML = `<h4>Background ${slotMode ? '(for this song only)' : ''}</h4><p class="hint">Green ● = moving background.</p>`;
+  const grid = document.createElement('div'); grid.className = 'bggrid'; left.appendChild(grid);
+  const tiles = [];
+  const addTile = (id, name, moving, themeForTile, special) => {
+    const t = document.createElement('div'); t.className = 'tile' + (special ? ' special' : ''); t.dataset.id = id;
+    const pv = document.createElement('div'); pv.className = 'tpv';
+    if (special) pv.textContent = special; else {
+      const st = miniStage(pv, 0.08);
+      requestAnimationFrame(() => { st.style.transform = `scale(${pv.clientWidth / 1920})`; SlideRender.render(st, { mode: 'clear', theme: themeForTile }); });
+    }
+    const tn = document.createElement('div'); tn.className = 'tn'; tn.innerHTML = (moving ? '<span class="mv">●</span> ' : '') + esc(name);
+    t.append(pv, tn); grid.appendChild(t); tiles.push(t);
+    return t;
+  };
+  if (slotMode) addTile('', 'Same as song default', false, null, '↺').onclick = () => opts.set({ background: '' });
+  for (const b of Backgrounds.LIST) {
+    if (b.id === 'solid') continue;
+    addTile(b.id, b.name, b.moving, { background: b.id }).onclick = () => opts.set({ background: b.id, ...(b.dark ? { color: '#2a1d0a', shadow: false } : {}) });
+  }
+  addTile('solid', 'Plain colour', false, null, '🎨').onclick = () => opts.set({ background: 'solid' });
+  addTile('image', 'My picture…', false, null, '🖼').onclick = async () => { const f = await bridge.invoke('media:pickImage'); if (f) opts.set({ background: 'image', bgImage: f, bgDim: Math.max(opts.get().bgDim || 0, 0.3) }); };
+  addTile('video', 'My video…', true, null, '🎞').onclick = async () => { const f = await bridge.invoke('media:pickVideo'); if (f) opts.set({ background: 'video', bgVideo: f, bgDim: Math.max(opts.get().bgDim || 0, 0.3) }); };
+
+  const fontOpts = (slotMode ? '<option value="">(same as song default)</option>' : '') + FONTS.map(f => `<option style="font-family:'${f}'">${f}</option>`).join('');
+  right.innerHTML = `
+    <h4>Preview</h4>
+    <div class="preview"><div class="stage"></div></div>
+    <div class="row"><label>Plain colour<input type="color" data-k="bg"></label>
+      <label style="flex:3">Darken background<input type="range" data-k="bgDim" min="0" max="0.85" step="0.05"></label></div>
+    <label>Font<select data-k="font">${fontOpts}</select></label>
+    <div class="row">
+      <label>Text colour<input type="color" data-k="color"></label>
+      ${opts.kind === 'bible' ? '<label>Verse reference colour<input type="color" data-k="refColor"></label>' : ''}
+      ${slotMode ? '<label class="check"><input type="checkbox" data-k="useColor"> Use this colour</label>' : ''}
+    </div>
+    <label>Largest text size<input type="range" data-k="maxFont" min="50" max="170" step="5"></label>
+    <div class="row">
+      <label class="check"><input type="checkbox" data-k="bold"> Bold</label>
+      ${opts.kind === 'song' ? '<label class="check"><input type="checkbox" data-k="uppercase"> ALL CAPS</label>' : ''}
+      <label class="check"><input type="checkbox" data-k="shadow"> Text shadow</label>
+    </div>`;
+  const pv = right.querySelector('.preview'), pst = right.querySelector('.preview .stage');
+  const q = k => right.querySelector(`[data-k="${k}"]`);
+  function effective() { return slotMode ? { ...opts.base(), ...Object.fromEntries(Object.entries(opts.get()).filter(([, v]) => v !== '' && v != null)) } : opts.get(); }
+  function sync() {
+    const raw = opts.get(), th = effective();
+    tiles.forEach(t => t.classList.toggle('sel', (slotMode ? (raw.background || '') : th.background) === t.dataset.id));
+    q('bg').value = th.bg || '#000000'; q('bgDim').value = th.bgDim ?? 0;
+    q('font').value = slotMode ? (raw.font || '') : th.font;
+    q('color').value = th.color || '#ffffff';
+    if (q('refColor')) q('refColor').value = th.refColor || '#ffd479';
+    if (q('useColor')) q('useColor').checked = !!raw.color;
+    q('maxFont').value = th.maxFont || 100;
+    q('bold').checked = !!th.bold; if (q('uppercase')) q('uppercase').checked = !!th.uppercase; q('shadow').checked = th.shadow !== false;
+    pst.style.transform = `scale(${pv.clientWidth / 1920})`;
+    SlideRender.render(pst, { mode: 'normal', slide: opts.sample(), theme: th });
+  }
+  q('bg').oninput = e => opts.set({ bg: e.target.value, background: 'solid' });
+  q('bgDim').oninput = e => opts.set({ bgDim: parseFloat(e.target.value) });
+  q('font').onchange = e => opts.set({ font: e.target.value });
+  q('color').oninput = e => opts.set({ color: e.target.value });
+  if (q('useColor')) q('useColor').onchange = e => opts.set({ color: e.target.checked ? q('color').value : '' });
+  if (q('refColor')) q('refColor').oninput = e => opts.set({ refColor: e.target.value });
+  q('maxFont').oninput = e => opts.set({ maxFont: parseInt(e.target.value) });
+  q('bold').onchange = e => opts.set({ bold: e.target.checked });
+  if (q('uppercase')) q('uppercase').onchange = e => opts.set({ uppercase: e.target.checked });
+  q('shadow').onchange = e => opts.set({ shadow: e.target.checked });
+  container._sync = sync;
+  requestAnimationFrame(sync);
+  return sync;
+}
+const SAMPLE_SONG = { type: 'text', kind: 'song', text: 'Praise God, from whom all blessings flow\nPraise Him, all creatures here below\nPraise Him above, ye heavenly host\nPraise Father, Son, and Holy Ghost' };
+const SAMPLE_VERSE = { type: 'text', kind: 'bible', text: 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.', verseNums: [{ n: 16, text: 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.' }], footer: 'John 3:16 (KJV)' };
 function openSettings() {
-  const t = S.settings.theme;
-  $('#tFont').innerHTML = FONTS.map(f => `<option>${f}</option>`).join('');
-  $('#tBg').value = t.bg; $('#tDim').value = t.bgDim; $('#tFont').value = t.font; $('#tColor').value = t.color; $('#tRef').value = t.refColor;
-  $('#tMax').value = t.maxFont; $('#tBold').checked = t.bold; $('#tUpper').checked = t.uppercase; $('#tShadow').checked = t.shadow;
   $('#tLines').value = S.settings.maxLinesPerSlide;
-  $('#tBgName').textContent = t.bgImage ? t.bgImage.split(/[\\/]/).pop() : 'none';
   $('#logoName').textContent = S.settings.logo ? S.settings.logo.split(/[\\/]/).pop() : 'none';
   $('#setModal').classList.remove('hidden');
-  requestAnimationFrame(renderSettingsPreview);
+  buildThemeEditor($('#songThemeEd'), { kind: 'song', get: () => S.settings.songTheme, set: async p => { await saveSettings({ songTheme: p }); $('#songThemeEd')._sync(); }, sample: () => (S.live && S.live.kind === 'song' && S.live.slides[S.liveIndex]) || SAMPLE_SONG });
+  buildThemeEditor($('#bibleThemeEd'), { kind: 'bible', get: () => S.settings.bibleTheme, set: async p => { await saveSettings({ bibleTheme: p }); $('#bibleThemeEd')._sync(); }, sample: () => SAMPLE_VERSE });
+  renderBibleManage();
 }
 function bindSettings() {
-  const th = (k, v) => saveSettings({ theme: { [k]: v } });
-  $('#tBg').oninput = e => th('bg', e.target.value);
-  $('#tDim').oninput = e => th('bgDim', parseFloat(e.target.value));
-  $('#tFont').onchange = e => th('font', e.target.value);
-  $('#tColor').oninput = e => th('color', e.target.value);
-  $('#tRef').oninput = e => th('refColor', e.target.value);
-  $('#tMax').oninput = e => th('maxFont', parseInt(e.target.value));
-  $('#tBold').onchange = e => th('bold', e.target.checked);
-  $('#tUpper').onchange = e => th('uppercase', e.target.checked);
-  $('#tShadow').onchange = e => th('shadow', e.target.checked);
+  $$('#setTabs button').forEach(b => b.onclick = () => {
+    $$('#setTabs button').forEach(x => x.classList.toggle('active', x === b));
+    $$('.stab').forEach(t => t.classList.toggle('active', t.id === 'st-' + b.dataset.st));
+    const ed = { song: '#songThemeEd', bible: '#bibleThemeEd' }[b.dataset.st];
+    if (ed) requestAnimationFrame(() => $(ed)._sync && $(ed)._sync());
+  });
   $('#tLines').onchange = e => saveSettings({ maxLinesPerSlide: Math.max(2, parseInt(e.target.value) || 6) });
-  $('#tBgPick').onclick = async () => { const f = await bridge.invoke('media:pickImage'); if (f) { await th('bgImage', f); $('#tBgName').textContent = f.split(/[\\/]/).pop(); } };
-  $('#tBgClear').onclick = async () => { await th('bgImage', ''); $('#tBgName').textContent = 'none'; };
   $('#logoPick').onclick = async () => { const f = await bridge.invoke('media:pickImage'); if (f) { await saveSettings({ logo: f }); $('#logoName').textContent = f.split(/[\\/]/).pop(); } };
   $('#logoClear').onclick = async () => { await saveSettings({ logo: '' }); $('#logoName').textContent = 'none'; };
   $('#biPick').onclick = importBibleFile;
@@ -452,11 +643,87 @@ function bindSettings() {
     $('#biId').value = 'HIL'; $('#biName').value = 'Ang Pulong Sang Dios (Biblica Libre)';
     $('#biLang').value = 'Hiligaynon'; $('#biLic').value = 'CC BY-SA 4.0, Biblica, Inc.';
     bridge.invoke('open:url', 'https://ebible.org/details.php?id=hil');
-    toast('On that page, download the “USFM” zip, then click “Choose Bible file and import…” here.');
+    toast('On that page, download the “USFM” zip, then click “Choose Bible file and add it…” here.');
   };
   $('#setClose').onclick = () => $('#setModal').classList.add('hidden');
 }
 
+// ---------------------------------------------------------------- worship set (5 slots)
+function slotSong(i) { const w = S.settings.worship[i]; return w && S.songs.find(s => s.id === w.songId); }
+async function setSlot(i, val) {
+  const w = [...S.settings.worship]; w[i] = val;
+  await saveSettings({ worship: w });
+}
+function renderSlots() {
+  const ul = $('#slotList'); if (!ul) return;
+  ul.innerHTML = '';
+  for (let i = 0; i < 5; i++) {
+    const song = slotSong(i), w = S.settings.worship[i];
+    const li = document.createElement('li'); li.className = 'slot';
+    li.innerHTML = `<div class="num">${i + 1}</div>
+      <div class="info"><div class="ti ${song ? '' : 'empty'}">${song ? esc(song.title) : 'Empty: click “Pick song”'}</div><div class="au">${song ? esc(song.author || '') : ''}</div></div>
+      <div class="acts"><button class="btn small" data-a="pick">Pick song</button>${song ? '<button class="btn small" data-a="style">🎨 Style</button><button class="btn small" data-a="clear" title="Empty this slot">✕</button>' : ''}<div class="mini"></div></div>`;
+    if (song) {
+      const st = miniStage(li.querySelector('.mini'), 0.05);
+      SlideRender.render(st, { mode: 'normal', slide: { type: 'text', kind: 'song', text: song.title }, theme: { ...S.settings.songTheme, ...slotOverride(w) } });
+    }
+    li.onclick = (e) => {
+      const a = e.target.dataset && e.target.dataset.a;
+      if (a === 'pick') return openPicker(i);
+      if (a === 'style') return openSlotStyle(i);
+      if (a === 'clear') return setSlot(i, null);
+      playSlot(i);
+    };
+    ul.appendChild(li);
+  }
+  const bar = $('#wbarBtns'); bar.innerHTML = '';
+  for (let i = 0; i < 5; i++) {
+    const b = document.createElement('button'); b.className = 'btn small'; b.textContent = i + 1;
+    const song = slotSong(i);
+    b.disabled = !song; b.title = song ? `Song ${i + 1}: ${song.title}` : 'Empty slot';
+    b.onclick = () => playSlot(i);
+    bar.appendChild(b);
+  }
+  pushOutput();
+}
+function playSlot(i) {
+  const song = slotSong(i);
+  if (!song) { toast(`Slot ${i + 1} is empty. Pick a song for it in the Worship tab.`); return; }
+  const item = songItem(song, i);
+  showItem(item);
+  if (item.slides.length) goLive(item, 0); else toast('This song has no lyrics yet.', true);
+}
+let pickSlot = null;
+function openPicker(i) {
+  pickSlot = i;
+  $('#pickTitle').textContent = `Pick a song for slot ${i + 1}`;
+  $('#pickSearch').value = ''; $('#pickAuthor').value = '';
+  $('#pickModal').classList.remove('hidden');
+  renderPicker(); $('#pickSearch').focus();
+}
+function renderPicker() {
+  const ul = $('#pickList'); ul.innerHTML = '';
+  matchSongs($('#pickSearch').value, $('#pickAuthor').value).slice(0, 300).forEach(r => {
+    ul.appendChild(songLi(r, async () => {
+      const old = S.settings.worship[pickSlot];
+      await setSlot(pickSlot, { songId: r.s.id, style: (old && old.style) || {} });
+      $('#pickModal').classList.add('hidden');
+      toast(`Slot ${pickSlot + 1}: ${r.s.title}`);
+    }));
+  });
+}
+function openSlotStyle(i) {
+  const song = slotSong(i);
+  $('#slotModalTitle').textContent = `Style for song ${i + 1}: ${song.title}`;
+  $('#slotModal').classList.remove('hidden');
+  const sample = () => { const sl = songSlides(song); return sl[0] || SAMPLE_SONG; };
+  buildThemeEditor($('#slotThemeEd'), {
+    kind: 'song', base: () => S.settings.songTheme, get: () => (S.settings.worship[i] && S.settings.worship[i].style) || {},
+    set: async p => { const w = S.settings.worship[i]; await setSlot(i, { ...w, style: { ...(w.style || {}), ...p } }); $('#slotThemeEd')._sync(); },
+    sample,
+  });
+  $('#slotReset').onclick = async () => { const w = S.settings.worship[i]; await setSlot(i, { ...w, style: {} }); $('#slotThemeEd')._sync(); };
+}
 // ---------------------------------------------------------------- projector status
 function renderOutputStatus(st) {
   const p = $('#projStatus');
@@ -478,12 +745,12 @@ function handleKey(key, e) {
     case 'c': case 'C': setMode('clear'); break;
     case 'l': case 'L': setMode('logo'); break;
     case 'Escape': S.mode = 'clear'; pushOutput(); break;
+    case '1': case '2': case '3': case '4': case '5': playSlot(parseInt(key) - 1); break;
     default: return false;
   }
   if (e) e.preventDefault();
   return true;
 }
-
 // ---------------------------------------------------------------- init
 async function init() {
   S.settings = await bridge.invoke('settings:get');
@@ -512,6 +779,31 @@ async function init() {
 
   // Songs
   $('#songSearch').oninput = renderSongList;
+  $('#songAuthor').oninput = renderSongList;
+  $('#songTitles').onclick = () => { $('#titlesText').value = ''; $('#titlesModal').classList.remove('hidden'); $('#titlesText').focus(); };
+  $('#titlesCancel').onclick = () => $('#titlesModal').classList.add('hidden');
+  $('#titlesAdd').onclick = async () => {
+    const list = $('#titlesText').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+      const m = l.match(/^(.*?)\s+[-–—]\s+(.*)$/);
+      return { title: (m ? m[1] : l).trim(), author: m ? m[2].trim() : '', copyright: '', ccli: '', lyrics: '', repeatChorus: true };
+    });
+    if (!list.length) return;
+    await bridge.invoke('songs:saveMany', list);
+    $('#titlesModal').classList.add('hidden');
+    await loadSongs(); toast(`Added ${list.length} songs. Open each one to paste its lyrics.`);
+  };
+  $('#sFind').onclick = () => {
+    const q = [$('#sTitle').value.trim(), $('#sAuthor').value.trim(), 'lyrics'].filter(Boolean).join(' ');
+    if (!$('#sTitle').value.trim()) { toast('Type the song title first.'); return; }
+    bridge.invoke('open:url', 'https://www.google.com/search?q=' + encodeURIComponent(q));
+    toast('Your web browser opened. Copy the lyrics there and paste them here.');
+  };
+  $('#sTidy').onclick = () => { $('#sLyrics').value = tidyLyrics($('#sLyrics').value); toast('Lyrics tidied'); };
+  $('#sLyrics').addEventListener('paste', () => setTimeout(() => { $('#sLyrics').value = tidyLyrics($('#sLyrics').value); }, 0));
+  $('#pickSearch').oninput = renderPicker; $('#pickAuthor').oninput = renderPicker;
+  $('#pickCancel').onclick = () => $('#pickModal').classList.add('hidden');
+  $('#slotDone').onclick = () => $('#slotModal').classList.add('hidden');
+  $('#slotClear').onclick = async () => { if (confirm('Empty all 5 worship slots?')) await saveSettings({ worship: [null, null, null, null, null] }); };
   $('#songNew').onclick = () => openSongEditor(null);
   $('#songImport').onclick = async () => { const n = await bridge.invoke('songs:import'); if (n) { await loadSongs(); toast(`Imported ${n} song(s)`); } };
   $('#songBackup').onclick = async () => { if (await bridge.invoke('songs:export')) toast('Backup saved'); };
@@ -562,10 +854,8 @@ async function init() {
 
   // Keys
   document.addEventListener('keydown', e => {
-    if (!$('#songModal').classList.contains('hidden') || !$('#setModal').classList.contains('hidden')) {
-      if (e.key === 'Escape') { $('#songModal').classList.add('hidden'); $('#setModal').classList.add('hidden'); }
-      return;
-    }
+    const openModals = $$('.modal').filter(m => !m.classList.contains('hidden'));
+    if (openModals.length) { if (e.key === 'Escape') openModals.forEach(m => m.classList.add('hidden')); return; }
     const tag = (e.target.tagName || '').toLowerCase();
     if (['input', 'textarea', 'select'].includes(tag)) {
       if (e.key === 'Escape') e.target.blur();
@@ -582,6 +872,7 @@ async function init() {
   rescale();
 
   await loadSongs();
+  renderSlots();
   await loadBibles();
   renderService();
   pushOutput();

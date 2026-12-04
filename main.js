@@ -37,6 +37,10 @@ function run(cmd, args, opts = {}) {
 }
 
 // ---------------- settings ----------------
+const BASE_THEME = {
+  background: 'midnight', bg: '#0b1a33', bgImage: '', bgVideo: '', bgDim: 0, font: 'Segoe UI', color: '#ffffff', refColor: '#ffd479',
+  shadow: true, uppercase: false, bold: true, maxFont: 100, align: 'center',
+};
 const DEFAULT_SETTINGS = {
   outputDisplayId: null,
   outputEnabled: true,
@@ -44,14 +48,18 @@ const DEFAULT_SETTINGS = {
   bibleMain: 'KJV',
   bibleSecond: '',
   logo: '',
-  theme: {
-    bg: '#0b1a33', bgImage: '', bgDim: 0.35, font: 'Segoe UI', color: '#ffffff', refColor: '#ffd479',
-    shadow: true, uppercase: false, bold: true, maxFont: 100, align: 'center',
-  },
+  songTheme: { ...BASE_THEME, background: 'aurora-blue', bgDim: 0.1 },
+  bibleTheme: { ...BASE_THEME, background: 'midnight', bold: false, font: 'Georgia' },
+  worship: [null, null, null, null, null],
 };
 function getSettings() {
   const s = readJSON(P.settings(), {});
-  return { ...DEFAULT_SETTINGS, ...s, theme: { ...DEFAULT_SETTINGS.theme, ...(s.theme || {}) } };
+  return {
+    ...DEFAULT_SETTINGS, ...s,
+    songTheme: { ...DEFAULT_SETTINGS.songTheme, ...(s.songTheme || {}) },
+    bibleTheme: { ...DEFAULT_SETTINGS.bibleTheme, ...(s.bibleTheme || {}) },
+    worship: Array.from({ length: 5 }, (_, i) => (s.worship || [])[i] || null),
+  };
 }
 
 // ---------------- songs ----------------
@@ -166,6 +174,46 @@ function parseVpl(text, books) {
     books[bi][c - 1][v - 1] = m[4].trim();
   }
 }
+function xmlText(s) {
+  return s.replace(/<note[\s\S]*?<\/note>/g, '').replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, n) => String.fromCharCode(n))
+    .replace(/\s+/g, ' ').trim();
+}
+const OSIS_BOOKS = 'Gen Exod Lev Num Deut Josh Judg Ruth 1Sam 2Sam 1Kgs 2Kgs 1Chr 2Chr Ezra Neh Esth Job Ps Prov Eccl Song Isa Jer Lam Ezek Dan Hos Joel Amos Obad Jonah Mic Nah Hab Zeph Hag Zech Mal Matt Mark Luke John Acts Rom 1Cor 2Cor Gal Eph Phil Col 1Thess 2Thess 1Tim 2Tim Titus Phlm Heb Jas 1Pet 2Pet 1John 2John 3John Jude Rev'.split(' ');
+function putVerse(books, bi, c, v, t) {
+  if (bi < 0 || bi > 65 || !c || !v) return;
+  books[bi] = books[bi] || []; books[bi][c - 1] = books[bi][c - 1] || []; books[bi][c - 1][v - 1] = t;
+}
+function parseXmlBible(xml, books) {
+  if (/<XMLBIBLE|<BIBLEBOOK/i.test(xml)) {           // Zefania
+    const bookRe = /<BIBLEBOOK\b([^>]*)>([\s\S]*?)<\/BIBLEBOOK>/gi;
+    let bm;
+    while ((bm = bookRe.exec(xml))) {
+      const num = parseInt((bm[1].match(/bnumber="(\d+)"/i) || [])[1], 10);
+      const chRe = /<CHAPTER\b([^>]*)>([\s\S]*?)<\/CHAPTER>/gi; let cm;
+      while ((cm = chRe.exec(bm[2]))) {
+        const c = parseInt((cm[1].match(/cnumber="(\d+)"/i) || [])[1], 10);
+        const vRe = /<VERS\b([^>]*)>([\s\S]*?)<\/VERS>/gi; let vm;
+        while ((vm = vRe.exec(cm[2]))) putVerse(books, num - 1, c, parseInt((vm[1].match(/vnumber="(\d+)"/i) || [])[1], 10), xmlText(vm[2]));
+      }
+    }
+    return;
+  }
+  // OSIS: <verse osisID="Gen.1.1">text</verse>  or milestones <verse sID="Gen.1.1"/>text<verse eID="Gen.1.1"/>
+  const cont = /<verse\b([^>]*?)osisID="([^"]+)"([^>]*?)>([\s\S]*?)<\/verse>/g; let m, found = 0;
+  while ((m = cont.exec(xml))) {
+    if (/\/$/.test(m[3])) continue;
+    const [b, c, v] = m[2].split(' ')[0].split('.');
+    putVerse(books, OSIS_BOOKS.indexOf(b), parseInt(c, 10), parseInt(v, 10), xmlText(m[4])); found++;
+  }
+  if (found) return;
+  const ms = /<verse\b[^>]*sID="([^"]+)"[^>]*\/>([\s\S]*?)<verse\b[^>]*eID="\1"[^>]*\/>/g;
+  while ((m = ms.exec(xml))) {
+    const id = (m[0].match(/osisID="([^"]+)"/) || [null, m[1]])[1];
+    const [b, c, v] = id.split(' ')[0].split('.');
+    putVerse(books, OSIS_BOOKS.indexOf(b), parseInt(c, 10), parseInt(v, 10), xmlText(m[2]));
+  }
+}
 async function importBible(file, meta) {
   const ext = path.extname(file).toLowerCase();
   const books = [];
@@ -182,8 +230,11 @@ async function importBible(file, meta) {
     const zip = await JSZip.loadAsync(fs.readFileSync(file));
     for (const name of Object.keys(zip.files)) {
       if (/\.(usfm|sfm)$/i.test(name)) parseUsfmBook(await zip.files[name].async('string'), books);
+      else if (/\.(xml|osis)$/i.test(name)) parseXmlBible(await zip.files[name].async('string'), books);
       else if (/vpl\.txt$/i.test(name)) parseVpl(await zip.files[name].async('string'), books);
     }
+  } else if (ext === '.xml' || ext === '.osis') {
+    parseXmlBible(fs.readFileSync(file, 'utf8'), books);
   } else if (ext === '.usfm' || ext === '.sfm') {
     parseUsfmBook(fs.readFileSync(file, 'utf8'), books);
   } else if (ext === '.txt') {
@@ -292,7 +343,7 @@ function createOutput() {
   outputWin = new BrowserWindow({
     x: display.bounds.x + (external ? 0 : 60), y: display.bounds.y + (external ? 0 : 60),
     width: external ? display.bounds.width : 960, height: external ? display.bounds.height : 540,
-    frame: !external, fullscreen: external, backgroundColor: '#000000', title: 'Church Presenter - Projector',
+    frame: !external, fullscreen: external, backgroundColor: '#000000', title: 'Praisenter - Projector',
     autoHideMenuBar: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
@@ -328,7 +379,7 @@ function sendOperator(ch, data) { if (operatorWin && !operatorWin.isDestroyed())
 
 function createOperator() {
   operatorWin = new BrowserWindow({
-    width: 1400, height: 860, minWidth: 1100, minHeight: 650, backgroundColor: '#14161a', title: 'Church Presenter',
+    width: 1400, height: 860, minWidth: 1100, minHeight: 650, backgroundColor: '#14161a', title: 'Praisenter', icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
   operatorWin.maximize();
@@ -341,7 +392,8 @@ function registerIpc() {
   ipcMain.handle('settings:get', () => getSettings());
   ipcMain.handle('settings:set', (e, s) => {
     const cur = getSettings();
-    const next = { ...cur, ...s, theme: { ...cur.theme, ...(s.theme || {}) } };
+    const next = { ...cur, ...s, songTheme: { ...cur.songTheme, ...(s.songTheme || {}) }, bibleTheme: { ...cur.bibleTheme, ...(s.bibleTheme || {}) } };
+    delete next.theme;
     writeJSON(P.settings(), next);
     if ('outputDisplayId' in s) positionOutput();
     return next;
@@ -355,6 +407,12 @@ function registerIpc() {
     if (i >= 0) songs[i] = song; else songs.push(song);
     writeJSON(P.songs(), songs);
     return song;
+  });
+  ipcMain.handle('songs:saveMany', (e, list) => {
+    const songs = getSongs();
+    for (const song of list) { if (!song.id) song.id = newId(); songs.push(song); }
+    writeJSON(P.songs(), songs);
+    return list.length;
   });
   ipcMain.handle('songs:delete', (e, id) => { writeJSON(P.songs(), getSongs().filter(s => s.id !== id)); return true; });
   ipcMain.handle('songs:import', async () => {
@@ -411,7 +469,7 @@ function registerIpc() {
     return res;
   });
   ipcMain.handle('bible:pickFile', async () => {
-    const r = await dialog.showOpenDialog(operatorWin, { title: 'Choose a Bible file', properties: ['openFile'], filters: [{ name: 'Bible files', extensions: ['zip', 'usfm', 'sfm', 'txt', 'json'] }] });
+    const r = await dialog.showOpenDialog(operatorWin, { title: 'Choose a Bible file', properties: ['openFile'], filters: [{ name: 'Bible files', extensions: ['zip', 'usfm', 'sfm', 'txt', 'json', 'xml', 'osis'] }] });
     return r.canceled ? null : r.filePaths[0];
   });
   ipcMain.handle('bible:import', async (e, file, meta) => importBible(file, meta));
@@ -438,10 +496,14 @@ function registerIpc() {
     fs.writeFileSync(path.join(dir, 'done'), '1');
     return out;
   });
-  ipcMain.handle('open:url', (e, url) => { if (/^https:\/\/ebible\.org\//.test(url)) shell.openExternal(url); });
+  ipcMain.handle('open:url', (e, url) => { if (/^https:\/\/(ebible\.org|www\.google\.com\/search)/.test(url)) shell.openExternal(url); });
   ipcMain.handle('media:openExternal', (e, file) => shell.openPath(file));
   ipcMain.handle('media:pickImage', async () => {
     const r = await dialog.showOpenDialog(operatorWin, { title: 'Choose picture', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'] }] });
+    return r.canceled ? null : r.filePaths[0];
+  });
+  ipcMain.handle('media:pickVideo', async () => {
+    const r = await dialog.showOpenDialog(operatorWin, { title: 'Choose moving background (video)', properties: ['openFile'], filters: [{ name: 'Videos', extensions: ['mp4', 'webm', 'mov', 'm4v'] }] });
     return r.canceled ? null : r.filePaths[0];
   });
 
@@ -467,7 +529,18 @@ function registerIpc() {
   ipcMain.on('output:key', (e, key) => sendOperator('output:key', key));
 }
 
+function migrateOldData() {
+  try {
+    const oldDir = path.join(app.getPath('appData'), 'Church Presenter');
+    if (!fs.existsSync(oldDir) || fs.existsSync(P.songs())) return;
+    fs.mkdirSync(USER(), { recursive: true });
+    for (const f of ['songs.json', 'settings.json']) if (fs.existsSync(path.join(oldDir, f))) fs.copyFileSync(path.join(oldDir, f), path.join(USER(), f));
+    if (fs.existsSync(path.join(oldDir, 'bibles'))) fs.cpSync(path.join(oldDir, 'bibles'), P.bibles(), { recursive: true });
+  } catch (e) { console.error('migration', e); }
+}
+
 app.whenReady().then(() => {
+  migrateOldData();
   Menu.setApplicationMenu(null);
   registerIpc();
   createOperator();
