@@ -5,8 +5,17 @@
   "author": "Thomas Ken (1674)",
   "copyright": "Public domain",
   "ccli": "",
-  "repeatChorus": true,
-  "lyrics": "Praise God, from whom all blessings flow\nPraise Him, all creatures here below\nPraise Him above, ye heavenly host\nPraise Father, Son, and Holy Ghost\n\nAmen"
+  "sections": [
+   {
+    "name": "Verse 1",
+    "text": "Praise God, from whom all blessings flow\nPraise Him, all creatures here below\nPraise Him above, ye heavenly host\nPraise Father, Son, and Holy Ghost"
+   },
+   {
+    "name": "Ending",
+    "text": "Amen"
+   }
+  ],
+  "arrangement": []
  },
  {
   "id": "sample-howto",
@@ -14,7 +23,25 @@
   "author": "",
   "copyright": "",
   "ccli": "",
-  "repeatChorus": true,
-  "lyrics": "[Verse 1]\nType or paste the first part of the song here\nEach empty line starts a new slide\n\n[Chorus]\nLabel the chorus once with [Chorus]\nIt repeats after every verse automatically\n\n[Verse 2]\nOr click Import to load .txt song files\nOne song per file, the file name becomes the title"
+  "sections": [
+   {
+    "name": "Verse 1",
+    "text": "Click Edit song, then click the bubbles\nVerse, Chorus, Bridge to add a box for each part\n\nAn empty line inside a box\nstarts a new slide right there"
+   },
+   {
+    "name": "Chorus",
+    "text": "Build the Arrangement under the boxes\nto set the order the song is sung in"
+   },
+   {
+    "name": "Verse 2",
+    "text": "Or drop a markdown file in the Songs folder\nand the song appears by itself"
+   }
+  ],
+  "arrangement": [
+   "Verse 1",
+   "Chorus",
+   "Verse 2",
+   "Chorus"
+  ]
  }
 ]

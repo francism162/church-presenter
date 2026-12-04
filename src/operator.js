@@ -123,7 +123,11 @@ function showItem(item) {
   $('#itemEdit').classList.toggle('hidden', item.kind !== 'song');
   $('#itemAdd').classList.toggle('hidden', !item.source);
   const box = $('#slides'); box.innerHTML = '';
-  if (!item.slides.length) box.innerHTML = '<p class="hint">This song has no lyrics yet. Click “✎ Edit song” to paste them in.</p>';
+  $('#modeSwitch').classList.toggle('hidden', item.kind !== 'song');
+  $$('#modeSwitch button').forEach(b => b.classList.toggle('on', b.dataset.m === (S.settings.slideMode || 'order')));
+  box.classList.toggle('grouped', item.kind === 'song');
+  if (item.kind === 'song') { renderSongGroups(item, box); pushOutput(); return; }
+  if (!item.slides.length) box.innerHTML = '<p class="hint">Nothing to show.</p>';
   item.slides.forEach((sl, i) => {
     const c = document.createElement('div'); c.className = 'card';
     const lab = document.createElement('div'); lab.className = 'lab';
@@ -146,49 +150,97 @@ function showItem(item) {
   });
   pushOutput();
 }
-// ---------------------------------------------------------------- songs
-function parseSections(lyrics) {
-  const blocks = (lyrics || '').replace(/\r/g, '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
-  return blocks.map(b => {
-    const lines = b.split('\n').map(l => l.trim());
-    let label = '';
-    const m = lines[0].match(/^\[(.+?)\]$/) || lines[0].match(/^((?:verse|chorus|refrain|bridge|pre-?chorus|koro|tag|ending|intro|outro)\s*\d*)\s*:?$/i);
-    if (m) { label = m[1].trim(); lines.shift(); }
-    return { label, lines };
+// Song slides as real projector thumbnails, grouped by section
+function renderSongGroups(item, box) {
+  if (!item.groups.length || !item.song.sections || !item.song.sections.length) {
+    box.innerHTML = '<p class="hint">This song has no parts yet. Click “✎ Edit song” to add the lyrics.</p>';
+  }
+  const seen = {};
+  item.groups.forEach(g => {
+    const row = document.createElement('div'); row.className = 'sgroup';
+    seen[g.name] = (seen[g.name] || 0) + 1;
+    row.innerHTML = `<div class="sghead">${esc(g.name)}${seen[g.name] > 1 ? `<span class="sgn">again (${seen[g.name]})</span>` : ''}${g.empty ? '<span class="sgn">no words yet</span>' : ''}${g.instrumental ? '<span class="sgn">music only</span>' : ''}</div>`;
+    const wrap = document.createElement('div'); wrap.className = 'sgslides';
+    for (let i = g.start; i < g.start + g.count; i++) {
+      const sl = item.slides[i];
+      const c = document.createElement('div'); c.className = 'card thumb';
+      const pv = document.createElement('div'); pv.className = 'tpv';
+      const st = document.createElement('div'); st.className = 'stage'; pv.appendChild(st);
+      c.appendChild(pv);
+      const lab = document.createElement('div'); lab.className = 'lab';
+      lab.innerHTML = `<span>${esc(g.count > 1 ? `${i - g.start + 1} of ${g.count}` : (sl.instrumental ? 'Instrumental' : ''))}</span><span>${i + 1}</span>`;
+      c.appendChild(lab);
+      c.onclick = () => goLive(item, i);
+      wrap.appendChild(c);
+      SlideRender.render(st, { mode: 'normal', slide: sl, theme: item.theme });
+    }
+    row.appendChild(wrap);
+    box.appendChild(row);
   });
 }
-function isChorus(label) { return /^(chorus|refrain|koro)/i.test(label || ''); }
-function isVerse(label) { return !label || /^(verse|v\s*\d|\d)/i.test(label); }
-function songSlides(song) {
-  const maxLines = S.settings.maxLinesPerSlide || 6;
-  let secs = parseSections(song.lyrics);
-  // A label on its own (e.g. "[Chorus]") repeats the earlier section with that label
-  const byLabel = {};
-  secs.forEach(s => { const k = s.label.toLowerCase(); if (s.lines.length && k && !byLabel[k]) byLabel[k] = s.lines; });
-  secs = secs.map(s => (!s.lines.length && byLabel[s.label.toLowerCase()]) ? { ...s, lines: byLabel[s.label.toLowerCase()] } : s).filter(s => s.lines.length);
-  const chorus = secs.find(s => isChorus(s.label));
-  const hasExplicitRepeats = secs.filter(s => isChorus(s.label)).length > 1;
-  if (song.repeatChorus !== false && chorus && !hasExplicitRepeats) {
-    const out = [];
-    secs.forEach((s, i) => {
-      out.push(s);
-      const next = secs[i + 1];
-      if (!isChorus(s.label) && isVerse(s.label) && !(next && isChorus(next.label))) out.push(chorus);
+// ---------------------------------------------------------------- songs
+// Measures how many projector lines a typed line takes with the song's font and size
+let measurer = null;
+const measureCache = new Map();
+function visualLines(line, theme) {
+  const size = theme.maxFont || 100;
+  const key = [line, theme.font, size, theme.bold, theme.uppercase].join('\u0001');
+  if (measureCache.has(key)) return measureCache.get(key);
+  if (!measurer) {
+    measurer = document.createElement('div');
+    measurer.style.cssText = 'position:absolute;left:-99999px;top:0;width:1700px;white-space:pre-wrap;overflow-wrap:break-word;line-height:1.22;visibility:hidden;';
+    document.body.appendChild(measurer);
+  }
+  measurer.style.fontFamily = `"${theme.font || 'Segoe UI'}", "Segoe UI", Arial, sans-serif`;
+  measurer.style.fontSize = size + 'px';
+  measurer.style.fontWeight = theme.bold ? '700' : '400';
+  measurer.textContent = (theme.uppercase ? line.toUpperCase() : line) || ' ';
+  const n = Math.max(1, Math.round(measurer.offsetHeight / (size * 1.22)));
+  if (measureCache.size > 5000) measureCache.clear();
+  measureCache.set(key, n);
+  return n;
+}
+// Split one section into slides: empty lines force a break; each slide holds at most N projector lines
+function splitSection(text, theme) {
+  const maxL = S.settings.maxLinesPerSlide || 4;
+  const fill = S.settings.splitMode === 'fill';
+  const groups = String(text || '').replace(/\r/g, '').split(/\n[ \t]*\n/).map(g => g.split('\n').map(l => l.trim()).filter(Boolean)).filter(g => g.length);
+  const out = [];
+  for (const lines of groups) {
+    const counts = lines.map(l => visualLines(l, theme));
+    const total = counts.reduce((a, b) => a + b, 0);
+    if (total <= maxL) { out.push(lines.join('\n')); continue; }
+    const target = fill ? maxL : Math.ceil(total / Math.ceil(total / maxL));
+    let cur = [], acc = 0;
+    lines.forEach((l, i) => {
+      if (cur.length && acc + counts[i] > target) { out.push(cur.join('\n')); cur = []; acc = 0; }
+      cur.push(l); acc += counts[i];
     });
-    secs = out;
+    if (cur.length) out.push(cur.join('\n'));
   }
-  const slides = [];
-  secs.forEach(s => {
-    const n = Math.ceil(s.lines.length / maxLines);
-    const per = Math.ceil(s.lines.length / n);
-    for (let k = 0; k < n; k++) {
-      slides.push({ type: 'text', kind: 'song', label: s.label + (n > 1 ? ` (${k + 1}/${n})` : ''), text: s.lines.slice(k * per, (k + 1) * per).join('\n') });
-    }
+  return out;
+}
+// (chorus repeating is now handled by the song's Arrangement)
+// Build the slides of a song, grouped by section, for the chosen slide mode
+function songSlides(song, theme, mode) {
+  theme = theme || S.settings.songTheme;
+  mode = mode || S.settings.slideMode || 'order';
+  song = SongModel.ensureSections(song);
+  const order = mode === 'free' ? SongModel.freeOrder(song) : SongModel.songOrder(song);
+  const slides = [], groups = [];
+  const cache = {};
+  order.forEach(sec => {
+    const instrumental = SongModel.typeOf(sec.name) === 'Instrumental';
+    const parts = instrumental ? [''] : (cache[sec.name] ||= splitSection(sec.text, theme));
+    const list = parts.length ? parts : [''];
+    groups.push({ name: sec.name, start: slides.length, count: list.length, instrumental, empty: !instrumental && !parts.length });
+    list.forEach((t, k) => slides.push({ type: 'text', kind: 'song', section: sec.name, label: sec.name + (list.length > 1 ? ` (${k + 1}/${list.length})` : ''), text: t, instrumental: instrumental || !t }));
   });
-  if (slides.length && (song.copyright || song.ccli)) {
-    slides[0].footer = [song.title, song.author, song.copyright, song.ccli ? 'CCLI #' + song.ccli : ''].filter(Boolean).join('  •  ');
+  const first = slides.find(s => s.text);
+  if (first && (song.copyright || song.ccli)) {
+    first.footer = [song.title, song.author, song.copyright, song.ccli ? 'CCLI #' + song.ccli : ''].filter(Boolean).join('  •  ');
   }
-  return slides;
+  return { slides, groups };
 }
 function slotOverride(slot) {
   const o = {};
@@ -199,12 +251,27 @@ function slotOverride(slot) {
 function songItem(song, slotIndex) {
   const slot = slotIndex != null ? S.settings.worship[slotIndex] : null;
   const override = slotOverride(slot);
+  const theme = { ...S.settings.songTheme, ...override };
+  const built = songSlides(song, theme);
   return {
     title: (slotIndex != null ? `Song ${slotIndex + 1}: ` : '') + song.title,
     sub: [song.author, song.copyright].filter(Boolean).join(' · '),
-    kind: 'song', slides: songSlides(song), source: { type: 'song', id: song.id, title: song.title }, song,
-    slot: slotIndex, override, theme: { ...S.settings.songTheme, ...override },
+    kind: 'song', slides: built.slides, groups: built.groups, source: { type: 'song', id: song.id, title: song.title }, song,
+    slot: slotIndex, override, theme,
   };
+}
+// Rebuild song items (after a font, size, split or mode change) and keep the live position
+function rebuildSongItems() {
+  const remake = (it) => it && it.kind === 'song' ? songItem(S.songs.find(s => s.id === it.song.id) || it.song, it.slot) : it;
+  const wasCurLive = S.current && S.current === S.live;
+  if (S.live && S.live.kind === 'song') {
+    const old = S.live.slides[S.liveIndex];
+    const nl = remake(S.live);
+    let idx = old ? nl.slides.findIndex(s => s.section === old.section && s.text === old.text) : -1;
+    if (idx < 0 && old) idx = nl.slides.findIndex(s => s.section === old.section);
+    S.live = nl; S.liveIndex = Math.max(0, idx); S.lastTheme = nl.theme;
+  }
+  if (S.current && S.current.kind === 'song') showItem(wasCurLive ? S.live : remake(S.current));
 }
 async function loadSongs() { S.songs = await bridge.invoke('songs:list'); renderSongList(); }
 function matchSongs(q, author) {
@@ -229,7 +296,7 @@ function matchSongs(q, author) {
 }
 function songLi(r, onClick, onDbl) {
   const li = document.createElement('li'); li.className = 'song';
-  const noLyrics = !(r.s.lyrics || '').trim();
+  const noLyrics = !(r.s.sections || []).some(x => (x.text || '').trim());
   li.innerHTML = `<span class="t"><b>${esc(r.s.title)}</b>${noLyrics ? ' <span class="warn">needs lyrics</span>' : ''}</span><span class="s">${esc(r.s.author || '')}</span>` +
     (r.snip ? `<span class="snip">${esc(r.snip)}</span>` : '');
   li.onclick = () => onClick(li);
@@ -251,7 +318,7 @@ function renderSongList() {
 function tidyLyrics(text) {
   let t = text.replace(/\r/g, '').replace(/[ \t]+$/gm, '').replace(/^\s+|\s+$/g, '');
   // Turn "Verse 1:" / "CHORUS" style headings into [Verse 1] / [Chorus]
-  t = t.replace(/^\(?\s*((?:verse|chorus|refrain|bridge|pre-?chorus|tag|ending|intro|outro|koro)\s*\d*)\s*\)?\s*:?\s*$/gim,
+  t = t.replace(/^\(?[ \t]*((?:verse|chorus|refrain|bridge|pre-?chorus|tag|ending|intro|outro|koro)[ \t]*\d*)[ \t]*\)?[ \t]*:?[ \t]*$/gim,
     (m, l) => '[' + l.trim().toLowerCase().replace(/^./, c => c.toUpperCase()) + ']');
   // Remove guitar chord lines (lines made only of chords)
   t = t.split('\n').filter(l => !/^\s*(?:[A-G](?:#|b)?(?:m|maj|min|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?)?\s*)+$/.test(l) || !l.trim()).join('\n');
@@ -260,24 +327,110 @@ function tidyLyrics(text) {
   return t.replace(/\n{3,}/g, '\n\n');
 }
 let editingSong = null;
+// ---------------------------------------------------------------- song editor (one box per section)
+let ED = null;
+let uidN = 0;
+function edRenameAll() {
+  SongModel.nameSections(ED.sections);
+}
 function openSongEditor(song) {
   editingSong = song || null;
+  const s = song ? SongModel.ensureSections(song) : { sections: [], arrangement: [] };
+  ED = { sections: s.sections.map(x => ({ uid: ++uidN, type: SongModel.typeOf(x.name), text: x.text || '', oldName: x.name })), arr: [] };
+  edRenameAll();
+  ED.arr = (s.arrangement || []).map(n => (ED.sections.find(x => x.oldName === n) || {}).uid).filter(Boolean);
   $('#songModalTitle').textContent = song ? 'Edit song' : 'New song';
   $('#sTitle').value = song?.title || ''; $('#sAuthor').value = song?.author || '';
   $('#sCopyright').value = song?.copyright || ''; $('#sCcli').value = song?.ccli || '';
-  $('#sLyrics').value = song?.lyrics || ''; $('#sRepeat').checked = song ? song.repeatChorus !== false : true;
   $('#sDelete').classList.toggle('hidden', !song);
+  $('#sPastePanel').classList.add('hidden');
+  $('#sBubbles').innerHTML = '';
+  SongModel.TYPES.forEach(t => {
+    const b = document.createElement('button'); b.className = 'bubble' + (t === 'Instrumental' ? ' inst' : ''); b.textContent = '+ ' + t;
+    b.onclick = () => { ED.sections.push({ uid: ++uidN, type: t, text: '' }); edRenameAll(); renderEditor(true); };
+    $('#sBubbles').appendChild(b);
+  });
+  renderEditor();
   $('#songModal').classList.remove('hidden');
   $('#sTitle').focus();
 }
+function renderEditor(focusLast) {
+  const box = $('#sSections'); box.innerHTML = '';
+  if (!ED.sections.length) box.innerHTML = '<div class="empty">This song has no parts yet. Click a bubble above (Verse, Chorus…) to add one, or use “📋 Paste whole song”.</div>';
+  ED.sections.forEach(sec => {
+    const d = document.createElement('div'); d.className = 'sec';
+    d.innerHTML = `<div class="sechead"><b>${esc(sec.name)}</b><span class="x" title="Delete this part">✕</span></div>`;
+    d.querySelector('.x').onclick = () => {
+      if (sec.text.trim() && !confirm(`Delete ${sec.name}?`)) return;
+      ED.sections = ED.sections.filter(x => x !== sec);
+      ED.arr = ED.arr.filter(u => u !== sec.uid);
+      edRenameAll(); renderEditor();
+    };
+    if (sec.type === 'Instrumental') {
+      d.insertAdjacentHTML('beforeend', '<div class="instnote">Music only: shows just the background, no words.</div>');
+    } else {
+      const ta = document.createElement('textarea'); ta.spellcheck = false; ta.value = sec.text;
+      ta.placeholder = 'Type or paste the words of ' + sec.name + '.\nAn empty line starts a new slide.';
+      const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(300, Math.max(96, ta.scrollHeight + 4)) + 'px'; };
+      ta.oninput = () => { sec.text = ta.value; grow(); };
+      requestAnimationFrame(grow);
+      d.appendChild(ta);
+    }
+    box.appendChild(d);
+  });
+  if (focusLast) { const tas = box.querySelectorAll('textarea'); const last = box.lastElementChild; last && last.scrollIntoView({ block: 'nearest' }); if (ED.sections[ED.sections.length - 1].type !== 'Instrumental' && tas.length) tas[tas.length - 1].focus(); }
+  renderArrangement();
+}
+function renderArrangement() {
+  const add = $('#sArrAdd'); add.innerHTML = '';
+  ED.sections.forEach(sec => {
+    const c = document.createElement('span'); c.className = 'chip'; c.textContent = sec.name; c.title = 'Add ' + sec.name + ' to the arrangement';
+    c.onclick = () => { ED.arr.push(sec.uid); renderArrangement(); };
+    add.appendChild(c);
+  });
+  const arr = $('#sArr'); arr.innerHTML = '';
+  ED.arr.forEach((uid, i) => {
+    const sec = ED.sections.find(s => s.uid === uid); if (!sec) return;
+    const c = document.createElement('span'); c.className = 'chip'; c.draggable = true; c.title = sec.name + ' (drag to move)';
+    c.innerHTML = `${esc(SongModel.shortName(sec.name))}<span class="x" title="Remove">✕</span>`;
+    c.querySelector('.x').onclick = (e) => { e.stopPropagation(); ED.arr.splice(i, 1); renderArrangement(); };
+    c.ondragstart = (e) => { e.dataTransfer.setData('text/plain', String(i)); e.dataTransfer.effectAllowed = 'move'; };
+    c.ondragover = (e) => { e.preventDefault(); c.classList.add('dragover'); };
+    c.ondragleave = () => c.classList.remove('dragover');
+    c.ondrop = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const from = parseInt(e.dataTransfer.getData('text/plain'), 10);
+      if (isNaN(from) || from === i) return renderArrangement();
+      const [m] = ED.arr.splice(from, 1); ED.arr.splice(i, 0, m); renderArrangement();
+    };
+    arr.appendChild(c);
+  });
+  arr.ondragover = (e) => e.preventDefault();
+  arr.ondrop = (e) => { e.preventDefault(); const from = parseInt(e.dataTransfer.getData('text/plain'), 10); if (!isNaN(from)) { const [m] = ED.arr.splice(from, 1); ED.arr.push(m); renderArrangement(); } };
+}
+function applyPaste() {
+  const r = SongModel.fromText(tidyLyrics($('#sPaste').value));
+  ED.sections = r.sections.map(x => ({ uid: ++uidN, type: SongModel.typeOf(x.name), text: x.text, oldName: x.name }));
+  edRenameAll();
+  ED.arr = r.arrangement.map(n => (ED.sections.find(x => x.oldName === n) || {}).uid).filter(Boolean);
+  $('#sPastePanel').classList.add('hidden');
+  renderEditor();
+  toast(`Split into ${ED.sections.length} part(s). Check them, then Save.`);
+}
 async function saveSong() {
-  const song = { ...(editingSong || {}), title: $('#sTitle').value.trim() || 'Untitled', author: $('#sAuthor').value.trim(), copyright: $('#sCopyright').value.trim(), ccli: $('#sCcli').value.trim(), lyrics: $('#sLyrics').value, repeatChorus: $('#sRepeat').checked };
+  edRenameAll();
+  const sections = ED.sections.map(x => ({ name: x.name, text: x.type === 'Instrumental' ? '' : x.text.replace(/\s+$/, '') }));
+  const arrangement = ED.arr.map(u => (ED.sections.find(x => x.uid === u) || {}).name).filter(Boolean);
+  const song = { ...(editingSong || {}), title: $('#sTitle').value.trim() || 'Untitled', author: $('#sAuthor').value.trim(), copyright: $('#sCopyright').value.trim(), ccli: $('#sCcli').value.trim(), sections, arrangement };
+  delete song.lyrics; delete song.repeatChorus;
   const saved = await bridge.invoke('songs:save', song);
   $('#songModal').classList.add('hidden');
   await loadSongs();
   renderSlots();
   const slot = S.settings.worship.findIndex(w => w && w.songId === saved.id);
-  showItem(songItem(saved, S.current && S.current.slot === slot && slot >= 0 ? slot : undefined));
+  const item = songItem(saved, S.current && S.current.slot === slot && slot >= 0 ? slot : undefined);
+  if (S.live && S.live.kind === 'song' && S.live.song.id === saved.id) { S.live = item; S.liveIndex = Math.min(S.liveIndex, item.slides.length - 1); }
+  showItem(item);
   toast('Song saved');
 }
 // ---------------------------------------------------------------- bible
@@ -530,7 +683,7 @@ async function saveSettings(patch) {
   S.settings = await bridge.invoke('settings:set', patch);
   refreshThemes();
   pushOutput();
-  if (S.current && S.current.kind === 'song' && 'maxLinesPerSlide' in patch) showItem(songItem(S.current.song, S.current.slot));
+  if (['maxLinesPerSlide', 'splitMode', 'slideMode', 'songTheme', 'worship'].some(k => k in patch)) { rebuildSongItems(); pushOutput(); }
   if ('worship' in patch || 'songTheme' in patch) renderSlots();
 }
 // ---------------------------------------------------------------- theme editor (used for songs, Bible and each worship slot)
@@ -622,6 +775,7 @@ const SAMPLE_SONG = { type: 'text', kind: 'song', text: 'Praise God, from whom a
 const SAMPLE_VERSE = { type: 'text', kind: 'bible', text: 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.', verseNums: [{ n: 16, text: 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.' }], footer: 'John 3:16 (KJV)' };
 function openSettings() {
   $('#tLines').value = S.settings.maxLinesPerSlide;
+  $('#tSplit').value = S.settings.splitMode || 'even';
   $('#logoName').textContent = S.settings.logo ? S.settings.logo.split(/[\\/]/).pop() : 'none';
   $('#setModal').classList.remove('hidden');
   buildThemeEditor($('#songThemeEd'), { kind: 'song', get: () => S.settings.songTheme, set: async p => { await saveSettings({ songTheme: p }); $('#songThemeEd')._sync(); }, sample: () => (S.live && S.live.kind === 'song' && S.live.slides[S.liveIndex]) || SAMPLE_SONG });
@@ -716,7 +870,7 @@ function openSlotStyle(i) {
   const song = slotSong(i);
   $('#slotModalTitle').textContent = `Style for song ${i + 1}: ${song.title}`;
   $('#slotModal').classList.remove('hidden');
-  const sample = () => { const sl = songSlides(song); return sl[0] || SAMPLE_SONG; };
+  const sample = () => { const sl = songSlides(song, { ...S.settings.songTheme, ...slotOverride(S.settings.worship[i]) }).slides.find(x => x.text); return sl || SAMPLE_SONG; };
   buildThemeEditor($('#slotThemeEd'), {
     kind: 'song', base: () => S.settings.songTheme, get: () => (S.settings.worship[i] && S.settings.worship[i].style) || {},
     set: async p => { const w = S.settings.worship[i]; await setSlot(i, { ...w, style: { ...(w.style || {}), ...p } }); $('#slotThemeEd')._sync(); },
@@ -803,8 +957,12 @@ async function init() {
     bridge.invoke('open:url', 'https://www.google.com/search?q=' + encodeURIComponent(q));
     toast('Your web browser opened. Copy the lyrics there and paste them here.');
   };
-  $('#sTidy').onclick = () => { $('#sLyrics').value = tidyLyrics($('#sLyrics').value); toast('Lyrics tidied'); };
-  $('#sLyrics').addEventListener('paste', () => setTimeout(() => { $('#sLyrics').value = tidyLyrics($('#sLyrics').value); }, 0));
+  $('#sPasteBtn').onclick = () => { $('#sPaste').value = ''; $('#sPastePanel').classList.remove('hidden'); $('#sPaste').focus(); };
+  $('#sPasteCancel').onclick = () => $('#sPastePanel').classList.add('hidden');
+  $('#sPasteApply').onclick = applyPaste;
+  $('#sArrClear').onclick = () => { ED.arr = []; renderArrangement(); };
+  $$('#modeSwitch button').forEach(b => b.onclick = async () => { await saveSettings({ slideMode: b.dataset.m }); });
+  $('#tSplit').onchange = e => saveSettings({ splitMode: e.target.value });
   $('#pickSearch').oninput = renderPicker; $('#pickAuthor').oninput = renderPicker;
   $('#pickCancel').onclick = () => $('#pickModal').classList.add('hidden');
   $('#slotDone').onclick = () => $('#slotModal').classList.add('hidden');

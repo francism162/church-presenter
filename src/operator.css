@@ -115,3 +115,39 @@ section { min-height: 0; overflow: hidden; display: flex; flex-direction: column
 .ted .fields .row label { flex: 1; }
 .ted .preview { width: 100%; }
 .ted input[type=color] { width: 60px; height: 32px; padding: 2px; }
+/* song editor */
+.songed { width: 1100px; }
+.grid4 { display: grid; grid-template-columns: 2fr 2fr 1.3fr 1fr; gap: 8px; }
+.bubbles { margin-top: 6px; } #sBubbles { display: flex; gap: 6px; flex-wrap: wrap; }
+.bubble { border-radius: 99px; padding: 5px 14px; background: #24365a; border: 1px solid #2f6fde; cursor: pointer; font-size: 13px; }
+.bubble:hover { background: #2f6fde; } .bubble.inst { background: #2d2d36; border-color: #667; }
+.sections { align-items: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; max-height: 46vh; overflow-y: auto; padding: 2px; }
+.sec { background: #1d2026; border: 1px solid #353a43; border-radius: 8px; display: flex; flex-direction: column; }
+.sec .sechead { display: flex; align-items: center; padding: 5px 8px; background: #22262d; border-radius: 8px 8px 0 0; gap: 6px; }
+.sec .sechead b { flex: 1; } .sec .sechead .x { cursor: pointer; opacity: .7; padding: 0 4px; } .sec .sechead .x:hover { opacity: 1; color: #e74c3c; }
+.sec textarea { border: 0; border-radius: 0 0 8px 8px; min-height: 96px; max-height: 300px; resize: vertical; font-family: Consolas, monospace; font-size: 13.5px; line-height: 1.4; background: #1d2026; }
+.sec .instnote { padding: 18px 10px; color: #889; font-size: 12px; text-align: center; }
+.sections .empty { grid-column: 1 / -1; color: #889; text-align: center; padding: 30px; border: 2px dashed #353a43; border-radius: 8px; }
+.arrbox { border: 1px solid #353a43; border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.chips { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; min-height: 30px; }
+.chip { border-radius: 6px; padding: 4px 9px; background: #262a31; border: 1px solid #3c424c; cursor: pointer; font-size: 12.5px; user-select: none; }
+.chip:hover { border-color: #2f6fde; }
+.chips.arr .chip { background: #24365a; border-color: #2f6fde; cursor: grab; }
+.chips.arr .chip .x { margin-left: 6px; opacity: .7; } .chips.arr .chip .x:hover { color: #e74c3c; opacity: 1; }
+.chips.arr .chip.dragover { outline: 2px dashed #f39c12; }
+.chips.arr:empty::before { content: 'Empty: parts play in the order they were added'; color: #667; font-size: 12px; }
+.pastepanel { display: flex; flex-direction: column; gap: 6px; } .pastepanel textarea { height: 180px; font-family: Consolas, monospace; }
+/* segmented switch */
+.seg { display: inline-flex; border: 1px solid #353a43; border-radius: 7px; overflow: hidden; }
+.seg button { background: #1d2026; border: 0; padding: 5px 12px; cursor: pointer; font-size: 13px; }
+.seg button.on { background: #2f6fde; color: #fff; }
+/* grouped song slides */
+.slides.grouped { display: flex; flex-direction: column; gap: 10px; }
+.sgroup { display: flex; gap: 10px; align-items: flex-start; border-bottom: 1px solid #22262d; padding-bottom: 10px; }
+.sghead { width: 84px; flex: none; font-weight: 700; font-size: 13px; color: #cfd6e4; padding-top: 4px; }
+.sghead .sgn { display: block; font-size: 11px; color: #778; font-weight: 400; }
+.sgslides { display: flex; gap: 10px; flex-wrap: wrap; flex: 1; }
+.card.thumb { width: 200px; min-height: 0; flex: none; }
+.card.thumb .tpv { position: relative; width: 200px; height: 112.5px; overflow: hidden; background: #000; }
+.card.thumb .tpv .stage { position: absolute; left: 0; top: 0; transform: scale(0.1041667); }
+.card.thumb .lab { padding: 3px 7px; }

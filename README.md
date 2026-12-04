@@ -84,24 +84,14 @@ Popular modern versions such as NIV, NKJV, ESV, MBBTAG (Magandang Balita) and AS
 ## 6. Songs
 
 - The **Songs** tab has a search box that searches both titles and lyrics.
-- **+ New song** opens the editor. Paste the lyrics and leave an **empty line between slides**. You can label parts:
-
-  ```
-  [Verse 1]
-  first line
-  second line
-
-  [Chorus]
-  chorus line one
-  chorus line two
-
-  [Verse 2]
-  ...
-  ```
-
-  If you write the chorus once, the app shows it again after every verse. You can turn that off in the editor.
+- **+ New song** or **✎ Edit song** opens the editor. Click the bubbles (**Instrumental, Intro, Verse, Pre-Chorus, Chorus, Bridge, Tag, Ending**) to add a box for each part, then type or paste its words. Verses are numbered automatically. A second Chorus (or Bridge…) makes them "Chorus 1" and "Chorus 2". Use ✕ to delete a part, and the others renumber.
+- An **empty line inside a box** starts a new slide at that spot. A slide never shows more than **4 projector lines**, so longer parts split by themselves (Settings → Logo & other: "even split" 3+2 or "fill first" 4+1).
+- **Arrangement:** under the boxes, click the parts in the order the song is sung (for example V1, C, V2, C, B, C). Repeats are fine and you can drag to reorder. If it's empty, the parts play in the order you added them.
+- **📋 Paste whole song** splits pasted lyrics into parts using lines like "Verse 1" or "Chorus". Without labels, everything goes into Verse 1.
+- **Song Order / Free Flow** (top of the slides, applies to all songs): *Song Order* follows the arrangement, so you just press Next. *Free Flow* shows every part once (Instrumental first, then Intro, Verses, Pre-Chorus, Chorus, Bridge, Tag, Ending), for when the team goes off-script and you need to jump around.
+- Slides show as real mini projector pictures with the song's own background and font, grouped by part. The **Instrumental** slide shows only the background.
 - Search by **title or lyrics** in the first box. To pick the right "Praise" when several songs share a title, type the **author** in the second box.
-- **+ Many titles** adds a whole list of songs at once, one per line, for example `Way Maker - Sinach`. They are created without lyrics. Open each one, click **🔍 Find lyrics online**, copy the lyrics from the web page and paste them in. Pasted lyrics are tidied up automatically: "Verse 1:" and "Chorus" become labels, and chord lines are removed.
+- **+ Many titles** adds a whole list of songs at once, one per line, for example `Way Maker - Sinach`. They are created without lyrics. Open each one, click **🔍 Find lyrics online**, copy the lyrics and use **📋 Paste whole song** (chord lines are removed automatically).
 - **Songs folder (📂 Songs folder button):** every song is also a file in `Documents\Praisenter\Songs`. Put a `.md` (markdown) or `.txt` file there and the song appears in Praisenter by itself. Edit or delete the file and the app follows. The file looks like this (see `_TEMPLATE - copy me.md` in that folder):
 
   ```

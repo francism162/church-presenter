@@ -88,6 +88,7 @@
     <div class="center-head">
       <div><h2 id="itemTitle">Pick a song, Bible verse or presentation</h2><div id="itemSub" class="sub"></div></div>
       <div class="row">
+        <span id="modeSwitch" class="seg hidden"><button data-m="order">Song Order</button><button data-m="free">Free Flow</button></span>
         <button id="itemEdit" class="btn small hidden">✎ Edit song</button>
         <button id="itemAdd" class="btn small hidden">+ Add to service</button>
       </div>
@@ -115,30 +116,30 @@
 <div id="toast"></div>
 
 <!-- Song editor -->
-<div class="modal hidden" id="songModal"><div class="dialog">
-  <h3 id="songModalTitle">Song</h3>
-  <div class="grid2">
+<div class="modal hidden" id="songModal"><div class="dialog wide songed">
+  <div class="row"><h3 class="grow" id="songModalTitle">Song</h3>
+    <button id="sFind" class="btn small">🔍 Find lyrics online</button>
+    <button id="sPasteBtn" class="btn small" title="Paste a whole song and split it into parts">📋 Paste whole song</button></div>
+  <div class="grid4">
     <label>Title<input id="sTitle"></label>
     <label>Author / writer<input id="sAuthor"></label>
     <label>Copyright<input id="sCopyright" placeholder="e.g. Public domain"></label>
     <label>CCLI song number<input id="sCcli"></label>
   </div>
-  <label>Lyrics
-    <textarea id="sLyrics" spellcheck="false" placeholder="[Verse 1]
-Amazing grace how sweet the sound
-That saved a wretch like me
-
-[Chorus]
-…"></textarea>
-  </label>
-  <p class="hint">Leave an empty line between slides. You can label parts with [Verse 1], [Chorus], [Bridge].</p>
-  <div class="row">
-    <button id="sFind" class="btn small">🔍 Find lyrics online</button>
-    <button id="sTidy" class="btn small" title="Clean up lyrics pasted from a website">✨ Tidy pasted lyrics</button>
+  <div id="sPastePanel" class="pastepanel hidden">
+    <p class="hint">Paste the whole song here. Lines like “Verse 1”, “Chorus” or [Bridge] become separate parts; without labels everything goes into Verse 1.</p>
+    <textarea id="sPaste" spellcheck="false"></textarea>
+    <div class="row"><span class="grow"></span><button id="sPasteCancel" class="btn small">Cancel</button><button id="sPasteApply" class="btn small primary">Split into parts (replaces the parts below)</button></div>
   </div>
-  <label class="check"><input type="checkbox" id="sRepeat" checked> Show the chorus again after every verse</label>
+  <div class="row bubbles"><span class="hint">Add a part:</span><span id="sBubbles"></span></div>
+  <div id="sSections" class="sections"></div>
+  <div class="arrbox">
+    <div class="row"><b>Arrangement</b><span class="hint">Click parts to build the order the song is sung in (repeats allowed, drag to reorder). Empty = parts in the order above.</span></div>
+    <div class="row"><span class="hint">Add:</span><span id="sArrAdd" class="chips"></span></div>
+    <div class="row"><span id="sArr" class="chips arr"></span><span class="grow"></span><button id="sArrClear" class="btn small">Clear</button></div>
+  </div>
   <div class="row end">
-    <button id="sDelete" class="btn danger">Delete</button>
+    <button id="sDelete" class="btn danger">Delete song</button>
     <span class="grow"></span>
     <button id="sCancel" class="btn">Cancel</button>
     <button id="sSave" class="btn primary">Save</button>
@@ -176,7 +177,10 @@ That saved a wretch like me
   <div class="stab" id="st-other">
     <label>Church logo (for the Logo button)
       <span class="row"><button id="logoPick" class="btn small">Choose…</button><button id="logoClear" class="btn small">Remove</button><span id="logoName" class="hint"></span></span></label>
-    <label>Most lines on one lyric slide <input type="number" id="tLines" min="2" max="12" style="width:90px"></label>
+    <h4>Lyric slides</h4>
+    <label>Most lines on one slide (as they appear on the projector) <input type="number" id="tLines" min="2" max="12" style="width:90px"></label>
+    <label>When a part has more lines than that
+      <select id="tSplit"><option value="even">Even split (5 lines → 3 + 2)</option><option value="fill">Fill first slide (5 lines → 4 + 1)</option></select></label>
   </div>
 </div></div>
 
@@ -203,6 +207,7 @@ That saved a wretch like me
 </div></div>
 
 <script src="books.js"></script>
+<script src="songmodel.js"></script>
 <script src="backgrounds.js"></script>
 <script src="render.js"></script>
 <script src="operator.js"></script>

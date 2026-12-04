@@ -6,6 +6,7 @@ const { execFile } = require('child_process');
 const JSZip = require('jszip');
 const Books = require('./src/books.js');
 const Folders = require('./folders.js');
+const SongModel = require('./src/songmodel.js');
 let folders = null;
 
 let operatorWin = null;
@@ -46,7 +47,9 @@ const BASE_THEME = {
 const DEFAULT_SETTINGS = {
   outputDisplayId: null,
   outputEnabled: true,
-  maxLinesPerSlide: 6,
+  maxLinesPerSlide: 4,
+  splitMode: 'even',     // even: 5 lines -> 3+2   fill: 5 lines -> 4+1
+  slideMode: 'order',    // order: follow the arrangement   free: each section once
   bibleMain: 'KJV',
   bibleSecond: '',
   logo: '',
@@ -70,6 +73,17 @@ function getSongs() {
   let songs = readJSON(P.songs(), null);
   if (!songs) {
     songs = readJSON(path.join(__dirname, 'data', 'hymns.json'), []);
+    writeJSON(P.songs(), songs);
+  }
+  // Songs from older versions: convert lyrics to sections once
+  if (songs.some(s => !Array.isArray(s.sections))) {
+    const samples = readJSON(path.join(__dirname, 'data', 'hymns.json'), []);
+    songs = songs.map(s => {
+      const fresh = samples.find(x => x.id === s.id);
+      const out = fresh || SongModel.ensureSections(s);
+      delete out.repeatChorus;
+      return { ...out, lyrics: SongModel.toLyrics(out) };
+    });
     writeJSON(P.songs(), songs);
   }
   return songs;
@@ -405,6 +419,9 @@ function registerIpc() {
   ipcMain.handle('songs:list', () => getSongs());
   ipcMain.handle('songs:save', (e, song) => {
     const songs = getSongs();
+    song = SongModel.ensureSections(song);
+    delete song.repeatChorus;
+    song.lyrics = SongModel.toLyrics(song);
     const oldId = song.id;
     if (folders && (!song.id || String(song.id).startsWith('file:'))) {
       song = folders.saveSongFile(song);           // songs live as .md files in Documents\Praisenter\Songs
@@ -419,6 +436,7 @@ function registerIpc() {
   ipcMain.handle('songs:saveMany', (e, list) => {
     const songs = getSongs();
     for (let song of list) {
+      song = SongModel.ensureSections(song); song.lyrics = SongModel.toLyrics(song);
       if (folders) song = folders.saveSongFile(song);
       if (!song.id) song.id = newId();
       if (!songs.some(s => s.id === song.id)) songs.push(song);

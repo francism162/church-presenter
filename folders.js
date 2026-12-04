@@ -3,20 +3,26 @@
 //   Bibles - every Bible file dropped here is added as a Bible version
 const fs = require('fs');
 const path = require('path');
+const SongModel = require('./src/songmodel.js');
 
 const SONG_TEMPLATE = `# Song Title Here
 Author: Writer or band name
 CCLI:
+Arrangement: Instrumental, Verse 1, Chorus, Verse 2, Chorus, Bridge, Chorus
 
 <!--
 How to write a song file (this part between the arrows is ignored):
 - The first line starting with "# " is the song title.
 - "Author:" is the writer or band, so songs with the same title can be told apart.
 - Each part of the song starts with "## " and a name: ## Verse 1, ## Chorus, ## Bridge ...
-- Leave an empty line where you want a new slide inside a long part.
+- Use ## Instrumental (with nothing under it) for a music-only part.
+- An empty line inside a part starts a new slide at that spot.
+- "Arrangement:" is the order the song is sung in (repeats allowed). Leave it empty to use the order of the parts.
 - Save the file in this Songs folder. Praisenter adds or updates it by itself.
 - Files whose name starts with _ (like this one) are ignored.
 -->
+
+## Instrumental
 
 ## Verse 1
 First line of verse one
@@ -51,35 +57,51 @@ function safeName(s) { return String(s || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, 
 
 function parseSongMd(text, fallbackTitle) {
   let t = String(text).replace(/^﻿/, '').replace(/\r/g, '').replace(/<!--[\s\S]*?-->/g, '');
-  // Optional YAML front matter
   const meta = {};
   const fm = t.match(/^---\n([\s\S]*?)\n---\n?/);
   if (fm) { fm[1].split('\n').forEach(l => { const m = l.match(/^(\w+)\s*:\s*(.*)$/); if (m) meta[m[1].toLowerCase()] = m[2].trim().replace(/^["']|["']$/g, ''); }); t = t.slice(fm[0].length); }
-  const out = [];
+  const body = [];
+  let started = false;
   for (const raw of t.split('\n')) {
     const line = raw.trimEnd();
     let m;
-    if (!meta.title && (m = line.match(/^#\s+(.+)$/))) { meta.title = m[1].trim(); continue; }
-    if ((m = line.match(/^(title|author|by|writer|artist|copyright|ccli|key)\s*:\s*(.*)$/i)) && out.every(x => !x.trim() || /^\[/.test(x))) {
+    if (!started && !meta.title && (m = line.match(/^#\s+(.+)$/))) { meta.title = m[1].trim(); continue; }
+    if (!started && (m = line.match(/^(title|author|by|writer|artist|copyright|ccli|key|arrangement|order)\s*:\s*(.*)$/i))) {
       const k = m[1].toLowerCase();
-      const key = { by: 'author', writer: 'author', artist: 'author' }[k] || k;
+      const key = { by: 'author', writer: 'author', artist: 'author', order: 'arrangement' }[k] || k;
       if (!meta[key]) meta[key] = m[2].trim();
       continue;
     }
-    if ((m = line.match(/^#{2,6}\s+(.+?)\s*:?\s*$/)) || (m = line.match(/^\*\*(.+?)\*\*:?\s*$/))) { out.push('', `[${m[1].trim()}]`); continue; }
-    out.push(line.replace(/^\s*[-*]\s+(?=\S)/, ''));
+    if (line.trim()) started = true;
+    body.push(line.replace(/^\s*[-*]\s+(?=\S)/, ''));
   }
-  const lyrics = out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '');
-  return { title: meta.title || fallbackTitle || 'Untitled', author: meta.author || '', copyright: meta.copyright || '', ccli: meta.ccli || '', lyrics };
+  const r = SongModel.fromText(body.join('\n'));
+  let arrangement = r.arrangement;
+  if (meta.arrangement) {
+    const names = r.sections.map(x => x.name);
+    const want = meta.arrangement.split(/[,>→]+/).map(x => x.trim()).filter(Boolean).map(x => {
+      if (names.includes(x)) return x;
+      const [type, num] = SongModel.parseLabel(x);   // allow short forms like V1, C, B
+      return names.find(n => { const [t2, n2] = SongModel.parseLabel(n); return t2 === type && (num == null ? true : n2 === num); });
+    }).filter(Boolean);
+    if (want.length) arrangement = want;
+  }
+  const song = { title: meta.title || fallbackTitle || 'Untitled', author: meta.author || '', copyright: meta.copyright || '', ccli: meta.ccli || '', sections: r.sections, arrangement };
+  song.lyrics = SongModel.toLyrics(song);
+  return song;
 }
 
 function songToMd(song) {
+  song = SongModel.ensureSections(song);
   const head = [`# ${song.title || 'Untitled'}`, `Author: ${song.author || ''}`];
   if (song.copyright) head.push(`Copyright: ${song.copyright}`);
   head.push(`CCLI: ${song.ccli || ''}`);
-  let body = (song.lyrics || '').replace(/\r/g, '').replace(/^\[(.+?)\]\s*$/gm, '## $1');
-  if (!body.trim()) body = '<!-- Paste the lyrics here. Start each part with ## Verse 1, ## Chorus, ## Bridge ... -->\n';
-  return head.join('\n') + '\n\n' + body.trim() + '\n';
+  head.push(`Arrangement: ${(song.arrangement || []).join(', ')}`);
+  const secs = song.sections || [];
+  const body = secs.length
+    ? secs.map(x => `## ${x.name}\n${(x.text || '').trim()}`.trim()).join('\n\n')
+    : '<!-- Add the song parts here: ## Verse 1, ## Chorus, ## Bridge ... with the lyrics under each. -->';
+  return head.join('\n') + '\n\n' + body + '\n';
 }
 
 function setup({ app, readJSON, writeJSON, songsFile, importBible, bibleUserDir, onSongsChanged, onBiblesChanged, seedList, getSettings, setSettings }) {
@@ -89,7 +111,7 @@ function setup({ app, readJSON, writeJSON, songsFile, importBible, bibleUserDir,
   fs.mkdirSync(songsDir, { recursive: true });
   fs.mkdirSync(biblesDir, { recursive: true });
   const tpl = path.join(songsDir, '_TEMPLATE - copy me.md');
-  if (!fs.existsSync(tpl)) fs.writeFileSync(tpl, SONG_TEMPLATE, 'utf8');
+  if (!fs.existsSync(tpl) || !fs.readFileSync(tpl, 'utf8').includes('Arrangement:')) fs.writeFileSync(tpl, SONG_TEMPLATE, 'utf8');
   const rd = path.join(biblesDir, '_READ ME.txt');
   if (!fs.existsSync(rd)) fs.writeFileSync(rd, BIBLES_README, 'utf8');
 
@@ -101,6 +123,16 @@ function setup({ app, readJSON, writeJSON, songsFile, importBible, bibleUserDir,
       if (!fs.existsSync(f)) fs.writeFileSync(f, songToMd({ title, author, lyrics: '' }), 'utf8');
     }
     setSettings({ seededSongFiles: true });
+  }
+
+  // One-time conversion of song files to the sections format
+  if (!getSettings().sectionsMigrated) {
+    for (const f of fs.readdirSync(songsDir)) {
+      if (!/\.(md|markdown|txt)$/i.test(f) || f.startsWith('_')) continue;
+      const full = path.join(songsDir, f);
+      try { fs.writeFileSync(full, songToMd(parseSongMd(fs.readFileSync(full, 'utf8'), path.basename(f, path.extname(f)))), 'utf8'); } catch (e) { console.error('convert', f, e.message); }
+    }
+    setSettings({ sectionsMigrated: true, maxLinesPerSlide: 4 });
   }
 
   function songId(file) { return 'file:' + path.basename(file).toLowerCase(); }
@@ -118,7 +150,8 @@ function setup({ app, readJSON, writeJSON, songsFile, importBible, bibleUserDir,
       if (cur && cur.fileMtime === stt.mtimeMs) continue;
       let parsed;
       try { parsed = parseSongMd(fs.readFileSync(full, 'utf8'), path.basename(f, path.extname(f))); } catch { continue; }
-      const song = { ...(cur || {}), ...parsed, id, file: full, fileMtime: stt.mtimeMs, repeatChorus: cur ? cur.repeatChorus !== false : true };
+      const song = { ...(cur || {}), ...parsed, id, file: full, fileMtime: stt.mtimeMs };
+      delete song.repeatChorus;
       if (cur) songs[songs.indexOf(cur)] = song; else songs.push(song);
       changed = true;
     }
