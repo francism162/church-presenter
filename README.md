@@ -158,6 +158,20 @@ Change the words and look of these slides in **⚙ Settings → Service slides**
 - **Bible versions**: see the list of installed Bibles and add new ones.
 - **Other**: how many lines fit on one lyric slide, and how long parts are split.
 
+## 9b. Undo, Reset and background speed
+
+Every look editor (Song look, Bible look, Service slides, Logo and each worship song's 🎨 Style) has **↶ Undo** (step back one change at a time) and **⟲ Reset to original** (go back to how Praisenter came). The **Moving background speed** slider makes moving backgrounds slower or faster (1× is normal, up to 5×). There are now over 50 backgrounds, including Christmas Snow, Heavenly Clouds, Northern Lights, Holy Fire, Golden Cross and Cross of Light.
+
+## 9c. Book tab: Bible and Dictionary
+
+The **📖 Book** tab has a switch at the top: **📖 Bible** (as before) and **🔤 Dictionary**. Pick a dictionary, type a word and press Enter:
+
+- **English**: meanings from the free online dictionary.
+- **Tagalog / Filipino** and **Hiligaynon**: words from Wiktionary (meanings in English). Hiligaynon has few words there, so use **✨ Explain with AI** to get the meaning written in Tagalog or Hiligaynon (uses the free Chatbot key).
+- **Bible words**: Easton's Bible Dictionary (1897), about 4,000 Bible words, people and places. Works without internet, and verse references are clickable.
+
+**Show in the middle** turns the meaning into slides, **▶ On projector** shows it right away, and **+ Add to service** keeps it in the service plan.
+
 ## 10. Chat (Bible and church helper)
 
 The **💬 Chat** tab is a small AI helper for questions about the Bible, faith and church (for example "verses about hope", "ideas for a Christmas service", "Ano ang kahulugan ng Juan 3:16?"). It answers in English, Tagalog or Hiligaynon. It politely refuses anything else, such as homework.

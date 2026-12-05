@@ -832,7 +832,7 @@ function renderService() {
   const ul = $('#serviceList'); ul.innerHTML = '';
   S.service.forEach((it, i) => {
     const li = document.createElement('li');
-    const ty = it.type === 'fixed' ? it.key : it.type === 'song' && it.slot != null ? 'Song ' + (it.slot + 1) : { song: 'Song', bible: 'Bible', media: 'Slides' }[it.type];
+    const ty = it.type === 'fixed' ? it.key : it.type === 'song' && it.slot != null ? 'Song ' + (it.slot + 1) : { song: 'Song', bible: 'Bible', media: 'Slides', dict: 'Word' }[it.type];
     li.innerHTML = `<span class="ty">${esc(ty || '')}</span><span class="t">${esc(it.title)}</span>`;
     const mk = (txt, title, fn) => { const s = document.createElement('span'); s.className = 'x'; s.textContent = txt; s.title = title; s.onclick = (e) => { e.stopPropagation(); fn(); }; li.appendChild(s); };
     mk('▲', 'Move up', () => { if (i > 0) { [S.service[i - 1], S.service[i]] = [S.service[i], S.service[i - 1]]; renderService(); } });
@@ -848,6 +848,7 @@ async function openServiceItem(it) {
     const s = S.songs.find(x => x.id === it.id) || S.songs.find(x => x.title === it.title);
     if (s) showItem(songItem(s, it.slot != null ? it.slot : undefined)); else toast('Song not found in the library: ' + it.title, true);
   } else if (it.type === 'fixed') showItem(fixedItem(it.key));
+  else if (it.type === 'dict') showItem(dictItem(it.result));
   else if (it.type === 'bible') openPassage(it.ref);
   else if (it.type === 'media') {
     const m = S.media.find(x => x.path === it.path);
@@ -886,6 +887,24 @@ function miniStage(holder, scale) {
 function buildThemeEditor(container, opts) {
   // opts: { get: () => theme, base: () => theme|null (slot mode), set: patch => Promise, kind: 'song'|'bible', sample }
   container.innerHTML = '';
+  // Undo history: one step per change (slider drags count as one step)
+  const hist = []; let lastPush = 0;
+  const snap = () => JSON.parse(JSON.stringify(opts.get() || {}));
+  const replace = opts.replace || ((t) => opts.set(t));
+  const pushUndo = (force) => { const now = Date.now(); if (force || now - lastPush > 800) hist.push(snap()); lastPush = now; if (hist.length > 60) hist.shift(); updUndo(); };
+  const set = (p) => { pushUndo(); return opts.set(p); };
+  const bar = document.createElement('div'); bar.className = 'tedbar';
+  bar.innerHTML = `<button class="btn small" data-a="undo" title="Undo the last change">↶ Undo</button><button class="btn small" data-a="reset" title="Go back to the original look">⟲ Reset to original</button><span class="hint">${opts.resetNote || ''}</span>`;
+  container.appendChild(bar);
+  const updUndo = () => { bar.querySelector('[data-a=undo]').disabled = !hist.length; };
+  bar.querySelector('[data-a=undo]').onclick = async () => { if (!hist.length) return; lastPush = 0; const prev = hist.pop(); updUndo(); await replace(prev); };
+  bar.querySelector('[data-a=reset]').onclick = async () => {
+    if (!opts.defaults) return;
+    if (!confirm('Reset this look to the original background, font, size and colours?\n(You can still press Undo afterwards.)')) return;
+    pushUndo(true); lastPush = 0; await replace(await opts.defaults());
+  };
+  container._pushUndo = () => pushUndo();
+  requestAnimationFrame(updUndo);
   const ed = document.createElement('div'); ed.className = 'ted';
   const left = document.createElement('div'); const right = document.createElement('div'); right.className = 'fields';
   ed.append(left, right); container.appendChild(ed);
@@ -904,14 +923,14 @@ function buildThemeEditor(container, opts) {
     t.append(pv, tn); grid.appendChild(t); tiles.push(t);
     return t;
   };
-  if (slotMode) addTile('', 'Same as song default', false, null, '↺').onclick = () => opts.set({ background: '' });
+  if (slotMode) addTile('', 'Same as song default', false, null, '↺').onclick = () => set({ background: '' });
   for (const b of Backgrounds.LIST) {
     if (b.id === 'solid') continue;
-    addTile(b.id, b.name, b.moving, { background: b.id }).onclick = () => opts.set({ background: b.id, ...(b.dark && !opts.bgOnly ? { color: '#2a1d0a', shadow: false } : {}) });
+    addTile(b.id, b.name, b.moving, { background: b.id }).onclick = () => set({ background: b.id, ...(b.dark && !opts.bgOnly ? { color: '#2a1d0a', shadow: false } : {}) });
   }
-  addTile('solid', 'Plain colour', false, null, '🎨').onclick = () => opts.set({ background: 'solid' });
-  addTile('image', 'My picture…', false, null, '🖼').onclick = async () => { const f = await bridge.invoke('media:pickImage'); if (f) opts.set({ background: 'image', bgImage: f, bgDim: Math.max(opts.get().bgDim || 0, 0.3) }); };
-  addTile('video', 'My video…', true, null, '🎞').onclick = async () => { const f = await bridge.invoke('media:pickVideo'); if (f) opts.set({ background: 'video', bgVideo: f, bgDim: Math.max(opts.get().bgDim || 0, 0.3) }); };
+  addTile('solid', 'Plain colour', false, null, '🎨').onclick = () => set({ background: 'solid' });
+  addTile('image', 'My picture…', false, null, '🖼').onclick = async () => { const f = await bridge.invoke('media:pickImage'); if (f) set({ background: 'image', bgImage: f, bgDim: Math.max(opts.get().bgDim || 0, 0.3) }); };
+  addTile('video', 'My video…', true, null, '🎞').onclick = async () => { const f = await bridge.invoke('media:pickVideo'); if (f) set({ background: 'video', bgVideo: f, bgDim: Math.max(opts.get().bgDim || 0, 0.3) }); };
 
   const fontOpts = (slotMode ? '<option value="">(same as song default)</option>' : '') + FONTS.map(f => `<option style="font-family:'${f}'">${f}</option>`).join('');
   right.innerHTML = `
@@ -919,6 +938,7 @@ function buildThemeEditor(container, opts) {
     <div class="preview"><div class="stage"></div></div>
     <div class="row"><label>Plain colour<input type="color" data-k="bg"></label>
       <label style="flex:3">Darken background<input type="range" data-k="bgDim" min="0" max="0.85" step="0.05"></label></div>
+    <label>Moving background speed <span class="spd"></span><input type="range" data-k="bgSpeed" min="0.25" max="5" step="0.25"></label>
     <div class="${opts.bgOnly ? 'hidden' : 'textopts'}">
     <label>Font<select data-k="font">${fontOpts}</select></label>
     <div class="row">
@@ -940,6 +960,7 @@ function buildThemeEditor(container, opts) {
     const raw = opts.get(), th = effective();
     tiles.forEach(t => t.classList.toggle('sel', (slotMode ? (raw.background || '') : th.background) === t.dataset.id));
     q('bg').value = th.bg || '#000000'; q('bgDim').value = th.bgDim ?? 0;
+    q('bgSpeed').value = th.bgSpeed || 1; right.querySelector('.spd').textContent = `(${th.bgSpeed || 1}× ${(th.bgSpeed || 1) === 1 ? 'normal' : (th.bgSpeed || 1) > 1 ? 'faster' : 'slower'})`;
     q('font').value = slotMode ? (raw.font || '') : th.font;
     q('color').value = th.color || '#ffffff';
     if (q('refColor')) q('refColor').value = th.refColor || '#ffd479';
@@ -951,16 +972,17 @@ function buildThemeEditor(container, opts) {
     if (opts.bgOnly) SlideRender.render(pst, { mode: 'logo', logo: S.settings.logo, logoTheme: th, theme: {} });
     else SlideRender.render(pst, { mode: 'normal', slide: opts.sample(), theme: th });
   }
-  q('bg').oninput = e => opts.set({ bg: e.target.value, background: 'solid' });
-  q('bgDim').oninput = e => opts.set({ bgDim: parseFloat(e.target.value) });
-  q('font').onchange = e => opts.set({ font: e.target.value });
-  q('color').oninput = e => opts.set({ color: e.target.value });
-  if (q('useColor')) q('useColor').onchange = e => opts.set({ color: e.target.checked ? q('color').value : '' });
-  if (q('refColor')) q('refColor').oninput = e => opts.set({ refColor: e.target.value });
-  q('maxFont').oninput = e => opts.set({ maxFont: parseInt(e.target.value) });
-  q('bold').onchange = e => opts.set({ bold: e.target.checked });
-  if (q('uppercase')) q('uppercase').onchange = e => opts.set({ uppercase: e.target.checked });
-  q('shadow').onchange = e => opts.set({ shadow: e.target.checked });
+  q('bg').oninput = e => set({ bg: e.target.value, background: 'solid' });
+  q('bgDim').oninput = e => set({ bgDim: parseFloat(e.target.value) });
+  q('bgSpeed').oninput = e => set({ bgSpeed: parseFloat(e.target.value) });
+  q('font').onchange = e => set({ font: e.target.value });
+  q('color').oninput = e => set({ color: e.target.value });
+  if (q('useColor')) q('useColor').onchange = e => set({ color: e.target.checked ? q('color').value : '' });
+  if (q('refColor')) q('refColor').oninput = e => set({ refColor: e.target.value });
+  q('maxFont').oninput = e => set({ maxFont: parseInt(e.target.value) });
+  q('bold').onchange = e => set({ bold: e.target.checked });
+  if (q('uppercase')) q('uppercase').onchange = e => set({ uppercase: e.target.checked });
+  q('shadow').onchange = e => set({ shadow: e.target.checked });
   container._sync = sync;
   requestAnimationFrame(sync);
   return sync;
@@ -972,9 +994,10 @@ function openSettings() {
   $('#tSplit').value = S.settings.splitMode || 'even';
   $('#logoName').textContent = S.settings.logo ? S.settings.logo.split(/[\\/]/).pop() : 'none';
   $('#setModal').classList.remove('hidden');
-  buildThemeEditor($('#songThemeEd'), { kind: 'song', get: () => S.settings.songTheme, set: async p => { await saveSettings({ songTheme: p }); $('#songThemeEd')._sync(); }, sample: () => (S.live && S.live.kind === 'song' && S.live.slides[S.liveIndex]) || SAMPLE_SONG });
-  buildThemeEditor($('#bibleThemeEd'), { kind: 'bible', get: () => S.settings.bibleTheme, set: async p => { await saveSettings({ bibleTheme: p }); $('#bibleThemeEd')._sync(); }, sample: () => SAMPLE_VERSE });
-  buildThemeEditor($('#logoThemeEd'), { kind: 'logo', bgOnly: true, get: () => S.settings.logoTheme, set: async p => { await saveSettings({ logoTheme: p }); $('#logoThemeEd')._sync(); } });
+  const D = () => bridge.invoke('settings:defaults');
+  buildThemeEditor($('#songThemeEd'), { kind: 'song', defaults: async () => (await D()).songTheme, get: () => S.settings.songTheme, set: async p => { await saveSettings({ songTheme: p }); $('#songThemeEd')._sync(); }, sample: () => (S.live && S.live.kind === 'song' && S.live.slides[S.liveIndex]) || SAMPLE_SONG });
+  buildThemeEditor($('#bibleThemeEd'), { kind: 'bible', defaults: async () => (await D()).bibleTheme, get: () => S.settings.bibleTheme, set: async p => { await saveSettings({ bibleTheme: p }); $('#bibleThemeEd')._sync(); }, sample: () => SAMPLE_VERSE });
+  buildThemeEditor($('#logoThemeEd'), { kind: 'logo', bgOnly: true, defaults: async () => (await D()).logoTheme, resetNote: 'Reset keeps your logo picture.', get: () => S.settings.logoTheme, set: async p => { await saveSettings({ logoTheme: p }); $('#logoThemeEd')._sync(); $('#logoSize').value = S.settings.logoTheme.logoSize || 70; } });
   $('#logoSize').value = S.settings.logoTheme.logoSize || 70;
   renderFixedSettings();
   renderAiSettings();
@@ -1017,7 +1040,7 @@ function renderFixedSettings() {
   big.innerHTML = `<input type="checkbox" ${f.big ? 'checked' : ''}> Extra big main text`;
   big.querySelector('input').onchange = async (e) => { await saveSettings({ fixed: { [fixedKey]: { big: e.target.checked } } }); $('#fixedThemeEd')._sync(); };
   box.appendChild(big);
-  buildThemeEditor($('#fixedThemeEd'), { kind: 'fixed', get: () => S.settings.fixed[fixedKey].theme, set: async p => { await saveSettings({ fixed: { [fixedKey]: { theme: p } } }); $('#fixedThemeEd')._sync(); }, sample: () => fixedSlide(fixedKey) });
+  buildThemeEditor($('#fixedThemeEd'), { kind: 'fixed', defaults: async () => (await bridge.invoke('settings:defaults')).fixed[fixedKey], resetNote: 'Reset changes the look only, not the words.', get: () => S.settings.fixed[fixedKey].theme, set: async p => { await saveSettings({ fixed: { [fixedKey]: { theme: p } } }); $('#fixedThemeEd')._sync(); }, sample: () => fixedSlide(fixedKey) });
 }
 function bindSettings() {
   $$('#setTabs button').forEach(b => b.onclick = () => {
@@ -1029,7 +1052,7 @@ function bindSettings() {
   $('#tLines').onchange = e => saveSettings({ maxLinesPerSlide: Math.max(2, parseInt(e.target.value) || 6) });
   $('#logoPick').onclick = async () => { const f = await bridge.invoke('media:pickImage'); if (f) { await saveSettings({ logo: f }); $('#logoName').textContent = f.split(/[\\/]/).pop(); $('#logoThemeEd')._sync(); } };
   $('#logoClear').onclick = async () => { await saveSettings({ logo: '' }); $('#logoName').textContent = 'none'; $('#logoThemeEd')._sync(); };
-  $('#logoSize').oninput = async e => { await saveSettings({ logoTheme: { logoSize: parseInt(e.target.value) } }); $('#logoThemeEd')._sync(); };
+  $('#logoSize').oninput = async e => { $('#logoThemeEd')._pushUndo && $('#logoThemeEd')._pushUndo(); await saveSettings({ logoTheme: { logoSize: parseInt(e.target.value) } }); $('#logoThemeEd')._sync(); };
   $('#biPick').onclick = importBibleFile;
   $('#biHil').onclick = () => {
     $('#biId').value = 'HIL'; $('#biName').value = 'Ang Pulong Sang Dios (Biblica Libre)';
@@ -1112,10 +1135,144 @@ function openSlotStyle(i) {
   const sample = () => { const sl = songSlides(song, { ...S.settings.songTheme, ...slotOverride(S.settings.worship[i]) }).slides.find(x => x.text); return sl || SAMPLE_SONG; };
   buildThemeEditor($('#slotThemeEd'), {
     kind: 'song', base: () => S.settings.songTheme, get: () => (S.settings.worship[i] && S.settings.worship[i].style) || {},
+    replace: async t => { const w = S.settings.worship[i]; await setSlot(i, { ...w, style: t }); $('#slotThemeEd')._sync(); },
+    defaults: async () => ({}), resetNote: 'Reset = use the normal song look.',
     set: async p => { const w = S.settings.worship[i]; await setSlot(i, { ...w, style: { ...(w.style || {}), ...p } }); $('#slotThemeEd')._sync(); },
     sample,
   });
   $('#slotReset').onclick = async () => { const w = S.settings.worship[i]; await setSlot(i, { ...w, style: {} }); $('#slotThemeEd')._sync(); };
+}
+function refChip(ref) { return `<span class="vref" data-ref="${ref}"><span class="open" title="Open in the middle">📖 ${ref}</span><span class="go" title="Show on the projector now">▶</span></span>`; }
+function onRefChip(e) {
+  const chip = e.target.closest('.vref'); if (!chip) return false;
+  const r = Books.parseReference(chip.dataset.ref); if (!r) return true;
+  openPassage(r, e.target.classList.contains('go'));
+  return true;
+}
+// ---------------------------------------------------------------- Dictionary (Book tab)
+const DICT = { mode: 'bible', last: null };
+const DICT_HINTS = {
+  English: 'English meanings from the free online dictionary (needs internet). Example: grace, redemption, steadfast.',
+  Tagalog: 'Tagalog words from Wiktionary (meanings are in English). If a word is missing, use “✨ Explain with AI” for a Tagalog explanation.',
+  Hiligaynon: 'Hiligaynon words from Wiktionary (few words so far). For most words, use “✨ Explain with AI” for a Hiligaynon explanation.',
+  Bible: "Bible words, people and places from Easton's Bible Dictionary (1897, public domain). Works without internet. Example: grace, Bethlehem, Pharisees.",
+};
+function setBookMode(m) {
+  DICT.mode = m;
+  $$('#bookSwitch button').forEach(b => b.classList.toggle('on', b.dataset.b === m));
+  $('#bookBible').classList.toggle('hidden', m !== 'bible');
+  $('#bookDict').classList.toggle('hidden', m !== 'dict');
+  setTimeout(() => (m === 'dict' ? $('#dictWord') : $('#bibleRef')).focus(), 0);
+}
+function splitLong(text, max = 360) {
+  const out = [];
+  String(text).split(/\n\n+/).forEach(par => {
+    let cur = '';
+    par.split(/(?<=[.;!?])\s+/).forEach(sn => {
+      if (cur && (cur + ' ' + sn).length > max) { out.push(cur); cur = sn; } else cur = cur ? cur + ' ' + sn : sn;
+    });
+    if (cur) out.push(cur);
+  });
+  return out;
+}
+// Turn a dictionary result into slides
+function dictItem(res) {
+  const slides = [];
+  const head = (pos) => res.word + (pos ? ` (${pos})` : '');
+  if (res.text) {
+    splitLong(res.text).forEach((t, i, a) => slides.push({ type: 'text', kind: 'card', label: res.word + (a.length > 1 ? ` ${i + 1}/${a.length}` : ''), heading: res.word, text: t, sub: a.length > 1 ? `${res.source} · ${i + 1}/${a.length}` : res.source }));
+  } else {
+    (res.senses || []).forEach(sn => sn.defs.slice(0, 6).forEach(d => slides.push({ type: 'text', kind: 'card', label: head(sn.pos), heading: head(sn.pos), text: d.text, sub: d.example ? `“${d.example}”` : '' })));
+    if (res.english) slides.push({ type: 'text', kind: 'card', label: 'In English', heading: res.word, text: res.english, sub: 'In English' });
+  }
+  return { title: 'Word: ' + res.word, sub: res.source || '', kind: 'dict', slides: slides.slice(0, 30), theme: S.settings.bibleTheme, source: { type: 'dict', title: res.word, result: res } };
+}
+function linkRefs(text) {
+  return esc(text).replace(/\b((?:[1-3] )?[A-Z][a-z]+\.?) (\d{1,3}):(\d{1,3})(?:[-–](\d{1,3}))?/g, (m) => { const c = m.replace('–', '-').replace('.', ''); return Books.parseReference(c) ? refChip(c) : m; });
+}
+function dictShowButtons(res) {
+  const row = document.createElement('div'); row.className = 'row';
+  row.innerHTML = '<button class="btn small primary" data-a="mid">Show in the middle</button><button class="btn small" data-a="live">▶ On projector</button><button class="btn small" data-a="svc">+ Add to service</button>';
+  row.querySelector('[data-a=mid]').onclick = () => showItem(dictItem(res));
+  row.querySelector('[data-a=live]').onclick = () => { const it = dictItem(res); showItem(it); if (it.slides.length) goLive(it, 0); };
+  row.querySelector('[data-a=svc]').onclick = () => addToService(dictItem(res).source);
+  return row;
+}
+function renderDictResult(res, box) {
+  const card = document.createElement('div'); card.className = 'dcard';
+  if (res.text) {
+    card.innerHTML = `<div class="dw">${esc(res.word)}</div><div class="dtext">${res.text.split(/\n\n+/).map(linkRefs).join('<br><br>')}</div><div class="dsrc">${esc(res.source)}</div>`;
+  } else {
+    card.innerHTML = `<div class="dw">${esc(res.word)}</div>` + res.senses.map(sn => `<div class="dpos">${esc(sn.pos || '')}</div><ol>${sn.defs.slice(0, 8).map(d => `<li>${esc(d.text)}${d.example ? `<div class="dex">“${esc(d.example)}”</div>` : ''}</li>`).join('')}</ol>`).join('') +
+      (res.english ? `<div class="dpos">In English</div><div class="dtext">${esc(res.english)}</div>` : '') +
+      (res.bible ? `<div class="dpos">In the Bible</div><div class="dtext">${linkRefs(res.bible)}</div>` : '') +
+      `<div class="dsrc">${esc(res.source || '')}</div>`;
+  }
+  card.appendChild(dictShowButtons(res));
+  box.appendChild(card);
+}
+function aiButton(word, lang, box) {
+  const b = document.createElement('button'); b.className = 'btn small aibtn';
+  b.textContent = `✨ Explain “${word}” with AI` + (lang === 'Bible' ? ' (Bible meaning)' : ` (in ${lang})`);
+  b.onclick = () => dictAI(word, lang, box, b);
+  box.appendChild(b);
+}
+async function dictAI(word, lang, box, btn) {
+  btn.disabled = true; btn.textContent = 'Thinking…';
+  const inLang = lang === 'Bible' ? 'English' : lang;
+  const sys = `You are the dictionary inside Praisenter, the presentation app of a Filipino church. The user gives one word or short phrase${lang === 'English' || lang === 'Bible' ? '' : ' in ' + lang}. Explain what it means${lang === 'Bible' ? ', especially its meaning in the Bible and Christian faith,' : ''} in simple ${inLang}${lang === 'Tagalog' || lang === 'Hiligaynon' ? ` (write the meanings in ${lang}, not in English)` : ''}.
+Reply ONLY with JSON, no other text: {"word":"...","partOfSpeech":"...","meanings":["...","..."],"english":"${lang === 'English' || lang === 'Bible' ? '' : 'short English translation'}","example":"one short example sentence in ${inLang}","bible":"one or two Bible references where the word or idea appears, like John 3:16, or empty"}
+At most 3 meanings, each under 30 words. If it is not a real word, reply {"word":"...","meanings":[]}.`;
+  let r;
+  try { r = await bridge.invoke('ai:chat', [{ role: 'system', content: sys }, { role: 'user', content: word }]); } catch (e) { r = { error: String(e.message || e) }; }
+  btn.remove();
+  if (r.error) {
+    const p = document.createElement('div'); p.className = 'msg err';
+    p.textContent = r.error === 'nokey' ? 'The AI is not set up yet: Settings → 💬 Chatbot (free key, 2 minutes).' : 'No answer: ' + r.error;
+    box.appendChild(p); return;
+  }
+  let j = null;
+  try { j = JSON.parse(String(r.text).replace(/^```(?:json)?|```$/gm, '').trim().replace(/^[^{]*/, '').replace(/[^}]*$/, '')); } catch {}
+  const res = j && Array.isArray(j.meanings)
+    ? { word: j.word || word, source: `Explained by AI (${r.provider}). Check it before showing.`, senses: j.meanings.length ? [{ pos: j.partOfSpeech || '', defs: j.meanings.map(m => ({ text: String(m), example: '' })) }] : [], english: j.english || '', bible: j.bible || '' }
+    : { word, source: `Explained by AI (${r.provider}). Check it before showing.`, senses: [{ pos: '', defs: [{ text: String(r.text).slice(0, 600), example: '' }] }] };
+  if (j && j.example && res.senses[0]) res.senses[0].defs[0].example = j.example;
+  if (!res.senses.length) { const p = document.createElement('div'); p.className = 'hint'; p.textContent = 'The AI does not know this word either. Check the spelling.'; box.appendChild(p); return; }
+  renderDictResult(res, box);
+}
+async function dictLookup() {
+  const word = $('#dictWord').value.trim(); if (!word) return;
+  const lang = $('#dictLang').value;
+  const box = $('#dictOut'); box.innerHTML = '<div class="hint">Looking up…</div>';
+  if (lang === 'Bible') {
+    const list = await bridge.invoke('dict:easton', word);
+    box.innerHTML = '';
+    if (!list.length) box.innerHTML = `<div class="hint">“${esc(word)}” is not in Easton's Bible Dictionary.</div>`;
+    else {
+      renderDictResult(list[0], box);
+      if (list.length > 1) {
+        const more = document.createElement('div'); more.className = 'dmore';
+        more.innerHTML = '<span class="hint">Also:</span> ' + list.slice(1).map((x, i) => `<span class="chip" data-i="${i + 1}">${esc(x.word)}</span>`).join(' ');
+        more.onclick = (e) => { const c = e.target.closest('.chip'); if (!c) return; const x = list[+c.dataset.i]; box.innerHTML = ''; renderDictResult(x, box); box.appendChild(more); };
+        box.appendChild(more);
+      }
+    }
+    aiButton(word, lang, box);
+    return;
+  }
+  const res = await bridge.invoke('dict:lookup', lang, word);
+  box.innerHTML = '';
+  if (res.senses && res.senses.length) renderDictResult(res, box);
+  else box.innerHTML = `<div class="hint">${res.error ? esc(res.error) : `“${esc(word)}” was not found in the ${esc(lang)} dictionary.`}</div>`;
+  aiButton(word, lang, box);
+}
+function bindDict() {
+  $$('#bookSwitch button').forEach(b => b.onclick = () => setBookMode(b.dataset.b));
+  $('#dictWord').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); dictLookup(); } };
+  const hint = () => { $('#dictHint').textContent = DICT_HINTS[$('#dictLang').value]; };
+  $('#dictLang').value = S.settings.dictLang || 'English'; hint();
+  $('#dictLang').onchange = () => { hint(); saveSettings({ dictLang: $('#dictLang').value }); if ($('#dictWord').value.trim()) dictLookup(); };
+  $('#dictOut').onclick = (e) => onRefChip(e);
 }
 // ---------------------------------------------------------------- Chat tab (free AI, Bible and church only)
 const CHAT_SYSTEM = `You are "Praisenter Helper", a small assistant built into Praisenter, the presentation software of a Filipino Christian church. You help the church's media team, worship leaders, preachers and members.
@@ -1140,7 +1297,7 @@ function chatHtml(text) {
   h = h.replace(/\[\[([^\]\n]{2,60})\]\]/g, (m, ref) => {
     const r = Books.parseReference(ref.replace(/&amp;/g, '&'));
     if (!r) return esc(ref);
-    return `<span class="vref" data-ref="${ref}"><span class="open" title="Open in the middle">📖 ${ref}</span><span class="go" title="Show on the projector now">▶</span></span>`;
+    return refChip(ref);
   });
   return h;
 }
@@ -1198,11 +1355,7 @@ function bindChat() {
   $('#ttsRate').oninput = (e) => saveSettings({ ttsRate: parseFloat(e.target.value) });
   $('#ttsTest').onclick = () => { stopSpeaking(); speak('Praise the Lord! This is how I will read the answers. For God so loved the world, John 3:16.'); };
   $('#chatSetup').onclick = () => { openSettings(); $('[data-st=chat]').click(); };
-  $('#chatLog').onclick = (e) => {
-    const chip = e.target.closest('.vref'); if (!chip) return;
-    const r = Books.parseReference(chip.dataset.ref); if (!r) return;
-    openPassage(r, e.target.classList.contains('go'));
-  };
+  $('#chatLog').onclick = (e) => onRefChip(e);
   renderChat();
 }
 // ---------------------------------------------------------------- voice: microphone, reading aloud, Talk mode
@@ -1436,7 +1589,7 @@ async function init() {
   $$('.tabs button').forEach(b => b.onclick = () => {
     $$('.tabs button').forEach(x => x.classList.toggle('active', x === b));
     $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
-    if (b.dataset.tab === 'bible') setTimeout(() => $('#bibleRef').focus(), 0);
+    if (b.dataset.tab === 'bible') setTimeout(() => (DICT.mode === 'dict' ? $('#dictWord') : $('#bibleRef')).focus(), 0);
     if (b.dataset.tab === 'chat') setTimeout(() => $('#chatInput').focus(), 0);
   });
   // Header buttons
@@ -1564,6 +1717,7 @@ async function init() {
 
   bindSettings();
   bindChat();
+  bindDict();
   const rescale = () => { scaleStage($('#livePv'), $('#liveStage')); scaleStage($('#nextPv'), $('#nextStage')); };
   new ResizeObserver(rescale).observe($('#right'));
   rescale();

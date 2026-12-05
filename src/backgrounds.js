@@ -72,6 +72,38 @@
     };
   }
   function still(css) { return (layer) => { layer.style.background = css; }; }
+  function snow(base, color, seed) {
+    return (layer) => {
+      layer.style.background = base;
+      const r = rng(seed);
+      for (let i = 0; i < 110; i++) {
+        const s = 3 + r() * 9;
+        layer.appendChild(div('bg-snow', `--y:${r() * 100}%;width:${s}px;height:${s}px;left:${r() * 100}%;background:${color};opacity:${0.35 + r() * 0.6};` +
+          `filter:blur(${s > 9 ? 1.5 : 0}px);animation-duration:${12 + r() * 18}s;animation-delay:-${r() * 30}s;`));
+      }
+    };
+  }
+  function clouds(base, color) {
+    return (layer) => {
+      layer.style.background = base;
+      [[-20, 10, 1600, 70], [40, 45, 1400, 55], [10, 60, 1800, 90], [60, -10, 1300, 65]].forEach(([x, y, w, d], i) => {
+        layer.appendChild(div('bg-cloud', `left:${x}%;top:${y}%;width:${w}px;height:${w * 0.45}px;background:radial-gradient(ellipse at center, ${color} 0%, transparent 70%);animation-duration:${d}s;${i % 2 ? 'animation-direction:alternate-reverse;' : ''}`));
+      });
+    };
+  }
+  function cross(base, glow, beam) {
+    return (layer) => {
+      layer.style.background = base;
+      layer.appendChild(div('bg-glow', `background: radial-gradient(ellipse at 50% 42%, ${glow}, transparent 55%);`));
+      layer.appendChild(div('bg-cross', `--beam:${beam};`));
+    };
+  }
+  // speed up / slow down every moving part (1 = normal)
+  function applySpeed(layer, speed) {
+    const sp = Math.max(0.1, Math.min(6, Number(speed) || 1));
+    try { layer.getAnimations({ subtree: true }).forEach(a => { a.playbackRate = sp; }); } catch {}
+    const v = layer.querySelector('video'); if (v) v.playbackRate = sp;
+  }
 
   const LIST = [
     // Moving
@@ -88,6 +120,25 @@
     { id: 'flow-sunset', name: 'Sunset Flow', moving: true, draw: flow(['#2b1055', '#7597de', '#d16ba5', '#ff9a5a', '#2b1055']) },
     { id: 'flow-emerald', name: 'Emerald Flow', moving: true, draw: flow(['#032b25', '#0b6e4f', '#08415c', '#1b998b', '#032b25']) },
     { id: 'flow-royal', name: 'Royal Flow', moving: true, draw: flow(['#0f0c29', '#302b63', '#24243e', '#5b2a86', '#0f0c29']) },
+    { id: 'aurora-green', name: 'Northern Lights', moving: true, draw: aurora('#020f12', ['rgba(30,220,150,.45)', 'rgba(0,170,200,.40)', 'rgba(90,255,180,.25)', 'rgba(20,90,120,.5)']) },
+    { id: 'aurora-rose', name: 'Rose Glow', moving: true, draw: aurora('#1c0510', ['rgba(255,90,140,.45)', 'rgba(255,150,120,.30)', 'rgba(200,60,160,.40)', 'rgba(120,20,60,.5)']) },
+    { id: 'aurora-teal', name: 'Peaceful Teal', moving: true, draw: aurora('#03161a', ['rgba(0,180,170,.45)', 'rgba(40,120,220,.35)', 'rgba(120,230,210,.25)', 'rgba(10,80,90,.5)']) },
+    { id: 'clouds', name: 'Heavenly Clouds', moving: true, draw: clouds('linear-gradient(180deg, #4a78b8 0%, #9cc3e8 70%, #dfeaf4 100%)', 'rgba(255,255,255,.75)') },
+    { id: 'clouds-dusk', name: 'Evening Clouds', moving: true, draw: clouds('linear-gradient(180deg, #1b1440 0%, #5b3a78 60%, #c76b6b 100%)', 'rgba(255,200,220,.35)') },
+    { id: 'snow', name: 'Christmas Snow', moving: true, draw: snow('linear-gradient(180deg, #06122b 0%, #17315e 100%)', '#ffffff', 21) },
+    { id: 'snow-gold', name: 'Golden Dust', moving: true, draw: snow('radial-gradient(ellipse at center, #241605 0%, #070401 100%)', 'rgba(255,205,110,1)', 33) },
+    { id: 'bokeh-rose', name: 'Rose Lights', moving: true, draw: bokeh('radial-gradient(ellipse at center, #2c0816 0%, #0d0207 100%)', 'rgba(255,120,170,.9)', 34, 17) },
+    { id: 'bokeh-green', name: 'Emerald Lights', moving: true, draw: bokeh('radial-gradient(ellipse at center, #062618 0%, #010a06 100%)', 'rgba(110,240,170,.85)', 34, 23) },
+    { id: 'particles-blue', name: 'Blue Sparks', moving: true, draw: particles('linear-gradient(180deg, #020818 0%, #0b2350 100%)', 'rgba(140,200,255,.95)', 9) },
+    { id: 'stars-galaxy', name: 'Galaxy', moving: true, draw: (layer) => { stars('radial-gradient(ellipse at 30% 40%, #3a1460 0%, #10062a 45%, #02010a 100%)', 13)(layer); } },
+    { id: 'waves-gold', name: 'Golden Waves', moving: true, draw: waves('linear-gradient(180deg, #1c1103 0%, #4a2c06 100%)', ['rgba(255,190,80,.28)', 'rgba(255,150,40,.25)', 'rgba(255,220,140,.20)']) },
+    { id: 'waves-emerald', name: 'Emerald Waves', moving: true, draw: waves('linear-gradient(180deg, #02171a 0%, #064a45 100%)', ['rgba(40,220,170,.28)', 'rgba(20,160,150,.30)', 'rgba(120,240,200,.20)']) },
+    { id: 'rays-blue', name: 'Blue Rays', moving: true, draw: rays('radial-gradient(ellipse at 50% 0%, #0c2a55 0%, #030914 70%)', 'rgba(140,190,255,.12)') },
+    { id: 'rays-white', name: 'Glory Light', moving: true, draw: rays('radial-gradient(ellipse at 50% 0%, #5a5a6e 0%, #121218 70%)', 'rgba(255,255,255,.10)') },
+    { id: 'flow-ocean', name: 'Ocean Flow', moving: true, draw: flow(['#021b3a', '#0b5fa5', '#0a7f9c', '#123c7a', '#021b3a']) },
+    { id: 'flow-fire', name: 'Holy Fire', moving: true, draw: flow(['#2a0500', '#a32200', '#e86a10', '#7a1500', '#2a0500']) },
+    { id: 'flow-rose', name: 'Rose Flow', moving: true, draw: flow(['#2a0a24', '#a83279', '#e07a9a', '#5a1748', '#2a0a24']) },
+    { id: 'flow-dawn', name: 'Dawn Flow', moving: true, draw: flow(['#1d2b64', '#4c4f9e', '#f8a978', '#c06c84', '#1d2b64']) },
     // Still
     { id: 'midnight', name: 'Midnight Blue', draw: still('linear-gradient(160deg, #0b1a33 0%, #050a16 100%)') },
     { id: 'royal', name: 'Royal Purple', draw: still('linear-gradient(160deg, #2e1350 0%, #0e0620 100%)') },
@@ -96,6 +147,20 @@
     { id: 'crimson', name: 'Crimson', draw: still('linear-gradient(160deg, #5a0f1c 0%, #1a0306 100%)') },
     { id: 'charcoal', name: 'Charcoal', draw: still('radial-gradient(ellipse at center, #3a3d44 0%, #121316 100%)') },
     { id: 'parchment', name: 'Parchment (dark text)', draw: still('radial-gradient(ellipse at center, #f6ecd2 0%, #d9c39a 100%)'), dark: true },
+    { id: 'cross-gold', name: 'Golden Cross', draw: cross('radial-gradient(ellipse at center, #241805 0%, #050301 100%)', 'rgba(255,200,100,.35)', 'rgba(255,215,140,.16)') },
+    { id: 'cross-blue', name: 'Cross of Light', draw: cross('radial-gradient(ellipse at center, #0b2142 0%, #02060f 100%)', 'rgba(120,180,255,.35)', 'rgba(190,220,255,.14)') },
+    { id: 'ocean-deep', name: 'Deep Ocean', draw: still('linear-gradient(180deg, #03243f 0%, #011020 100%)') },
+    { id: 'sky', name: 'Morning Sky', draw: still('linear-gradient(180deg, #2b5fa8 0%, #8fbde6 100%)') },
+    { id: 'dusk', name: 'Dusk', draw: still('linear-gradient(180deg, #141e46 0%, #6b3f7a 55%, #e0866b 100%)') },
+    { id: 'gold', name: 'Gold', draw: still('radial-gradient(ellipse at 50% 30%, #6b4a12 0%, #1c1204 100%)') },
+    { id: 'teal', name: 'Teal', draw: still('linear-gradient(160deg, #0c4a4f 0%, #031617 100%)') },
+    { id: 'rose', name: 'Rose', draw: still('linear-gradient(160deg, #5a1c3c 0%, #1a0510 100%)') },
+    { id: 'slate', name: 'Slate', draw: still('linear-gradient(160deg, #2f3b4c 0%, #0f141b 100%)') },
+    { id: 'earth', name: 'Earth', draw: still('linear-gradient(160deg, #4a3220 0%, #140c06 100%)') },
+    { id: 'olive', name: 'Olive Grove', draw: still('linear-gradient(160deg, #3d4a1e 0%, #101406 100%)') },
+    { id: 'spotlight', name: 'Spotlight', draw: still('radial-gradient(ellipse at 50% 35%, #4a4f5c 0%, #0a0b0e 65%)') },
+    { id: 'white', name: 'Clean White (dark text)', draw: still('radial-gradient(ellipse at center, #ffffff 0%, #e4e8ee 100%)'), dark: true },
+    { id: 'cream', name: 'Cream (dark text)', draw: still('linear-gradient(160deg, #fbf4e4 0%, #eadcbc 100%)'), dark: true },
     { id: 'solid', name: 'Plain colour', draw: null },
   ];
   const BY_ID = Object.fromEntries(LIST.map(b => [b.id, b]));
@@ -106,7 +171,7 @@
   // Mount (or keep) the background into a layer element.
   function mount(layer, theme, fileUrl, still) {
     const sig = signature(theme) + (still ? '|still' : '');
-    if (layer.dataset.sig === sig) return;
+    if (layer.dataset.sig === sig) { if (!still) applySpeed(layer, theme.bgSpeed); return; }
     layer.dataset.sig = sig;
     layer.innerHTML = '';
     layer.removeAttribute('style');
@@ -122,6 +187,7 @@
       const b = BY_ID[id];
       if (b && b.draw) b.draw(layer); else layer.style.background = theme.bg || '#000';
     }
+    if (!still) applySpeed(layer, theme.bgSpeed);
   }
   root.Backgrounds = { LIST, BY_ID, mount };
 })(window);

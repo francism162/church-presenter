@@ -25,7 +25,7 @@
     <nav class="tabs">
       <button data-tab="worship" class="active">🎤 Worship</button>
       <button data-tab="songs">♪ Songs</button>
-      <button data-tab="bible">📖 Bible</button>
+      <button data-tab="bible">📖 Book</button>
       <button data-tab="media">🖥 PPT</button>
       <button data-tab="service">☰ Service</button>
       <button data-tab="chat">💬 Chat</button>
@@ -52,6 +52,8 @@
     </div>
 
     <div class="tab" id="tab-bible">
+      <span id="bookSwitch" class="seg wide"><button data-b="bible" class="on">📖 Bible</button><button data-b="dict">🔤 Dictionary</button></span>
+      <div id="bookBible" class="bookpane">
       <div class="row">
         <label>Version <select id="bibleMain"></select></label>
         <label>Also show <select id="bibleSecond"></select></label>
@@ -65,6 +67,19 @@
       <div id="chapterGrid" class="chapters"></div>
       <input id="bibleSearch" class="search" placeholder="Search words in the Bible (e.g. faith hope love)…">
       <ul id="bibleResults" class="list results"></ul>
+      </div>
+      <div id="bookDict" class="bookpane hidden">
+        <div class="row"><label>Dictionary
+          <select id="dictLang">
+            <option value="English">English</option>
+            <option value="Tagalog">Tagalog / Filipino</option>
+            <option value="Hiligaynon">Hiligaynon</option>
+            <option value="Bible">Bible words (Easton's Bible Dictionary, offline)</option>
+          </select></label></div>
+        <input id="dictWord" class="search big" placeholder="Type a word, then press Enter" autocomplete="off" spellcheck="false">
+        <div id="dictOut" class="dictout"></div>
+        <p class="hint" id="dictHint"></p>
+      </div>
     </div>
 
     <div class="tab" id="tab-media">

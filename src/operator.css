@@ -224,3 +224,22 @@ section { min-height: 0; overflow: hidden; display: flex; flex-direction: column
 .callbar.thinking .pulse { background: #f39c12; }
 #left .tabs button { font-size: 11.5px; padding: 12px 0; white-space: nowrap; letter-spacing: -.2px; }
 .row label.speak { flex-direction: row; flex: none; font-size: 12px; }
+
+.tedbar { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.tedbar .btn[disabled] { opacity: .4; cursor: default; }
+.ted .spd { color: #889; font-size: 11.5px; }
+
+/* Book tab */
+.seg.wide { display: flex; } .seg.wide button { flex: 1; padding: 7px 0; font-size: 13.5px; }
+.bookpane { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
+.dictout { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.dcard { background: #1d2026; border: 1px solid #353a43; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.dcard .dw { font-size: 20px; font-weight: 800; color: #fff; }
+.dcard .dpos { font-size: 12px; font-weight: 700; color: #ffd479; text-transform: uppercase; letter-spacing: .5px; margin-top: 4px; }
+.dcard ol { margin: 0; padding-left: 20px; line-height: 1.45; font-size: 13.5px; }
+.dcard li { margin-bottom: 4px; }
+.dcard .dex { color: #9ab; font-style: italic; font-size: 12.5px; }
+.dcard .dtext { font-size: 13.5px; line-height: 1.5; }
+.dcard .dsrc { font-size: 11px; color: #778; }
+.dmore { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.aibtn { align-self: flex-start; }

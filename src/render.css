@@ -44,3 +44,13 @@
 @keyframes spin { to { transform: rotate(360deg); } }
 .bg-flow { position: absolute; inset: 0; animation: flowMove 30s ease-in-out infinite alternate; }
 @keyframes flowMove { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+
+.bg-snow { position: absolute; top: -20px; border-radius: 50%; will-change: transform; animation: fall linear infinite; }
+@keyframes fall { 0% { transform: translate(0, 0); } 50% { transform: translate(50px, 560px); } 100% { transform: translate(-20px, 1140px); } }
+.bg-cloud { position: absolute; border-radius: 50%; will-change: transform; animation: cloudDrift ease-in-out infinite alternate; }
+@keyframes cloudDrift { from { transform: translateX(-260px); } to { transform: translateX(260px); } }
+.bg-cross { position: absolute; inset: 0; }
+.bg-cross::before, .bg-cross::after { content: ''; position: absolute; background: var(--beam); box-shadow: 0 0 120px 40px var(--beam); border-radius: 8px; }
+.bg-cross::before { left: calc(50% - 22px); top: 12%; width: 44px; height: 74%; }
+.bg-cross::after { left: calc(50% - 230px); top: 32%; width: 460px; height: 44px; }
+.stage.static .bg-snow { top: var(--y); }

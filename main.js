@@ -42,7 +42,7 @@ function run(cmd, args, opts = {}) {
 // ---------------- settings ----------------
 const BASE_THEME = {
   background: 'midnight', bg: '#0b1a33', bgImage: '', bgVideo: '', bgDim: 0, font: 'Segoe UI', color: '#ffffff', refColor: '#ffd479',
-  shadow: true, uppercase: false, bold: true, maxFont: 100, align: 'center',
+  shadow: true, uppercase: false, bold: true, maxFont: 100, align: 'center', bgSpeed: 1,
 };
 const DEFAULT_SETTINGS = {
   outputDisplayId: null,
@@ -56,7 +56,7 @@ const DEFAULT_SETTINGS = {
   songTheme: { ...BASE_THEME, background: 'aurora-blue', bgDim: 0.1 },
   bibleTheme: { ...BASE_THEME, background: 'midnight', bold: false, font: 'Georgia' },
   worship: [null, null, null, null, null],
-  logoTheme: { background: 'solid', bg: '#000000', bgImage: '', bgVideo: '', bgDim: 0, logoSize: 70 },
+  logoTheme: { background: 'solid', bg: '#000000', bgImage: '', bgVideo: '', bgDim: 0, logoSize: 70, bgSpeed: 1 },
   fixed: {},
 };
 // Fixed service slides (buttons WS, OP, BR, TO, AN, CP, BS, CL)
@@ -511,6 +511,64 @@ function registerIpc() {
   // PowerPoint library with folders
   ipcMain.handle('library:get', () => readJSON(path.join(USER(), 'library.json'), { items: [] }));
   ipcMain.handle('library:set', (e, lib) => { writeJSON(path.join(USER(), 'library.json'), lib); return true; });
+
+  // Original looks, for the "Reset to original" buttons
+  ipcMain.handle('settings:defaults', () => ({
+    songTheme: DEFAULT_SETTINGS.songTheme, bibleTheme: DEFAULT_SETTINGS.bibleTheme, logoTheme: DEFAULT_SETTINGS.logoTheme,
+    fixed: Object.fromEntries(Object.entries(FIXED_DEFAULTS).map(([k, d]) => [k, { ...FIXED_THEME, ...d.theme }])),
+  }));
+
+  // ---------------------------------------------------------------- dictionary (Book tab)
+  let easton = null;
+  const loadEaston = () => easton || (easton = readJSON(path.join(__dirname, 'data', 'dict', 'easton.json'), {}));
+  ipcMain.handle('dict:easton', (e, q) => {
+    const d = loadEaston(); const k = String(q || '').trim().toLowerCase();
+    if (!k) return [];
+    const terms = Object.keys(d);
+    const exact = terms.filter(t => t.toLowerCase() === k);
+    const starts = terms.filter(t => t.toLowerCase().startsWith(k) && !exact.includes(t));
+    const inside = k.length > 2 ? terms.filter(t => t.toLowerCase().includes(k) && !exact.includes(t) && !starts.includes(t)) : [];
+    return [...exact, ...starts, ...inside].slice(0, 25).map(t => ({ word: t, source: "Easton's Bible Dictionary (1897)", text: d[t] }));
+  });
+  const stripHtml = (h) => String(h || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+  async function wiktionary(word, code) {
+    const r = await xfetch('https://en.wiktionary.org/api/rest_v1/page/definition/' + encodeURIComponent(word.replace(/ /g, '_')),
+      { headers: { 'Api-User-Agent': 'Praisenter/1.6 (church presentation app)', Accept: 'application/json' } });
+    if (r.status === 404) return [];
+    if (!r.ok) throw new Error('Wiktionary answered ' + r.status);
+    const j = await r.json();
+    return (j[code] || []).map(x => ({
+      pos: stripHtml(x.partOfSpeech),
+      defs: (x.definitions || []).map(d => ({ text: stripHtml(d.definition), example: stripHtml((d.parsedExamples && d.parsedExamples[0] && d.parsedExamples[0].example) || (d.examples && d.examples[0]) || '') })).filter(d => d.text),
+    })).filter(x => x.defs.length);
+  }
+  ipcMain.handle('dict:lookup', async (e, lang, word) => {
+    word = String(word || '').trim();
+    if (!word) return { senses: [] };
+    const code = { English: 'en', Tagalog: 'tl', Hiligaynon: 'hil' }[lang] || 'en';
+    const tries = [...new Set([word, word.toLowerCase()])];
+    const errors = [];
+    if (code === 'en') {
+      for (const w of tries) {
+        try {
+          const r = await xfetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(w));
+          if (r.ok) {
+            const j = await r.json();
+            const senses = [];
+            (Array.isArray(j) ? j : []).forEach(en => (en.meanings || []).forEach(m => senses.push({ pos: m.partOfSpeech || '', defs: (m.definitions || []).map(d => ({ text: d.definition, example: d.example || '' })) })));
+            if (senses.length) return { word: (j[0] && j[0].word) || w, source: 'Free Dictionary (dictionaryapi.dev, from Wiktionary)', senses };
+          }
+        } catch (err) { errors.push(String(err.message || err)); }
+      }
+    }
+    for (const w of tries) {
+      try {
+        const senses = await wiktionary(w, code);
+        if (senses.length) return { word: w, source: 'Wiktionary (CC BY-SA)', senses };
+      } catch (err) { errors.push(String(err.message || err)); }
+    }
+    return { word, senses: [], error: errors.length === tries.length * (code === 'en' ? 2 : 1) ? 'Could not reach the online dictionary. Check the internet connection.' : '' };
+  });
 
   // ---------------------------------------------------------------- free AI chat (Chat tab)
   const aiPath = () => path.join(USER(), 'ai.json');
