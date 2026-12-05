@@ -194,7 +194,7 @@
   <div class="row"><h3 class="grow">Settings</h3><button id="setClose" class="btn primary">Done</button></div>
   <nav class="tabs sub" id="setTabs">
     <button data-st="song" class="active">♪ Song look</button>
-    <button data-st="bible">📖 Bible look</button>
+    <button data-st="bible">📖 Book look</button>
     <button data-st="fixed">☰ Service slides</button>
     <button data-st="logo">★ Logo</button>
     <button data-st="chat">💬 Chatbot</button>
@@ -202,7 +202,12 @@
     <button data-st="other">Other</button>
   </nav>
   <div class="stab active" id="st-song"><div id="songThemeEd"></div></div>
-  <div class="stab" id="st-bible"><div id="bibleThemeEd"></div></div>
+  <div class="stab" id="st-bible">
+    <span id="lookSwitch" class="seg wide"><button data-l="bible" class="on">📖 Bible look</button><button data-l="dict">🔤 Dictionary look</button></span>
+    <p class="hint" id="lookHint">How Bible verses look on the projector.</p>
+    <div id="bibleThemeEd"></div>
+    <div id="dictThemeEd" class="hidden"></div>
+  </div>
   <div class="stab" id="st-bibles">
     <h4>Installed Bible versions</h4>
     <ul id="bibleManage" class="list plain"></ul>

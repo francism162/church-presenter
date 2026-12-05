@@ -152,7 +152,7 @@ Change the words and look of these slides in **⚙ Settings → Service slides**
 
 ## 9. Settings (⚙)
 
-- **Song look** and **Bible look** are separate. Each has its own background (13 moving designs, still designs, a plain colour, or your own picture or video), font, text colours, maximum text size, bold, ALL CAPS and text shadow.
+- **Song look** and **Book look** are separate. Book look has its own switch for **Bible look** (verses) and **Dictionary look** (dictionary words), so each can have its own style. Each has its own background (13 moving designs, still designs, a plain colour, or your own picture or video), font, text colours, maximum text size, bold, ALL CAPS and text shadow.
 - **Service slides**: the slides behind the WS, OP, BR, TO, AN, CP, BS and CL buttons. Click one in the list to change its words (the Welcome verse, the announcements, the benediction song lyrics…) and its own background, font, size and colours.
 - **Logo**: the church logo picture, its size, and a background just for the logo screen.
 - **Bible versions**: see the list of installed Bibles and add new ones.

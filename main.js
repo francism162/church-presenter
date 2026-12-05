@@ -55,6 +55,7 @@ const DEFAULT_SETTINGS = {
   logo: '',
   songTheme: { ...BASE_THEME, background: 'aurora-blue', bgDim: 0.1 },
   bibleTheme: { ...BASE_THEME, background: 'midnight', bold: false, font: 'Georgia' },
+  dictTheme: { ...BASE_THEME, background: 'slate', bold: false, font: 'Georgia', maxFont: 85 },
   worship: [null, null, null, null, null],
   logoTheme: { background: 'solid', bg: '#000000', bgImage: '', bgVideo: '', bgDim: 0, logoSize: 70, bgSpeed: 1 },
   fixed: {},
@@ -146,6 +147,7 @@ function getSettings() {
     ...DEFAULT_SETTINGS, ...s,
     songTheme: { ...DEFAULT_SETTINGS.songTheme, ...(s.songTheme || {}) },
     bibleTheme: { ...DEFAULT_SETTINGS.bibleTheme, ...(s.bibleTheme || {}) },
+    dictTheme: { ...DEFAULT_SETTINGS.dictTheme, ...(s.dictTheme || {}) },
     worship: Array.from({ length: 5 }, (_, i) => (s.worship || [])[i] || null),
     logoTheme: { ...DEFAULT_SETTINGS.logoTheme, ...(s.logoTheme || {}) },
     fixed: Object.fromEntries(Object.entries(FIXED_DEFAULTS).map(([k, d]) => {
@@ -499,7 +501,7 @@ function registerIpc() {
     const cur = getSettings();
     const fixed = { ...cur.fixed };
     for (const [k, v] of Object.entries(s.fixed || {})) fixed[k] = { ...fixed[k], ...v, theme: { ...(fixed[k] || {}).theme, ...(v.theme || {}) } };
-    const next = { ...cur, ...s, songTheme: { ...cur.songTheme, ...(s.songTheme || {}) }, bibleTheme: { ...cur.bibleTheme, ...(s.bibleTheme || {}) },
+    const next = { ...cur, ...s, songTheme: { ...cur.songTheme, ...(s.songTheme || {}) }, bibleTheme: { ...cur.bibleTheme, ...(s.bibleTheme || {}) }, dictTheme: { ...cur.dictTheme, ...(s.dictTheme || {}) },
       logoTheme: { ...cur.logoTheme, ...(s.logoTheme || {}) }, fixed };
     delete next.theme;
     writeJSON(P.settings(), next);
@@ -514,7 +516,7 @@ function registerIpc() {
 
   // Original looks, for the "Reset to original" buttons
   ipcMain.handle('settings:defaults', () => ({
-    songTheme: DEFAULT_SETTINGS.songTheme, bibleTheme: DEFAULT_SETTINGS.bibleTheme, logoTheme: DEFAULT_SETTINGS.logoTheme,
+    songTheme: DEFAULT_SETTINGS.songTheme, bibleTheme: DEFAULT_SETTINGS.bibleTheme, dictTheme: DEFAULT_SETTINGS.dictTheme, logoTheme: DEFAULT_SETTINGS.logoTheme,
     fixed: Object.fromEntries(Object.entries(FIXED_DEFAULTS).map(([k, d]) => [k, { ...FIXED_THEME, ...d.theme }])),
   }));
 

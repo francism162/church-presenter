@@ -865,6 +865,7 @@ function refreshThemes() {
     if (!it) continue;
     if (it.kind === 'song') it.theme = { ...S.settings.songTheme, ...(it.slot != null ? slotOverride(S.settings.worship[it.slot]) : {}) };
     else if (it.kind === 'fixed') { it.theme = (S.settings.fixed[it.key] || {}).theme; it.slides = [fixedSlide(it.key)]; it.title = (S.settings.fixed[it.key] || {}).name || it.key; }
+    else if (it.kind === 'dict') it.theme = S.settings.dictTheme;
     else it.theme = S.settings.bibleTheme;
   }
   if (S.live) S.lastTheme = S.live.theme;
@@ -926,7 +927,12 @@ function buildThemeEditor(container, opts) {
   if (slotMode) addTile('', 'Same as song default', false, null, '↺').onclick = () => set({ background: '' });
   for (const b of Backgrounds.LIST) {
     if (b.id === 'solid') continue;
-    addTile(b.id, b.name, b.moving, { background: b.id }).onclick = () => set({ background: b.id, ...(b.dark && !opts.bgOnly ? { color: '#2a1d0a', shadow: false } : {}) });
+    addTile(b.id, b.name, b.moving, { background: b.id }).onclick = () => {
+      const cur = effective();
+      const fix = opts.bgOnly ? {} : b.dark ? { color: '#2a1d0a', refColor: '#8a5a12', shadow: false }
+        : (cur.color === '#2a1d0a' ? { color: '#ffffff', refColor: '#ffd479', shadow: true } : {});
+      set({ background: b.id, ...fix });
+    };
   }
   addTile('solid', 'Plain colour', false, null, '🎨').onclick = () => set({ background: 'solid' });
   addTile('image', 'My picture…', false, null, '🖼').onclick = async () => { const f = await bridge.invoke('media:pickImage'); if (f) set({ background: 'image', bgImage: f, bgDim: Math.max(opts.get().bgDim || 0, 0.3) }); };
@@ -996,6 +1002,7 @@ function openSettings() {
   $('#setModal').classList.remove('hidden');
   const D = () => bridge.invoke('settings:defaults');
   buildThemeEditor($('#songThemeEd'), { kind: 'song', defaults: async () => (await D()).songTheme, get: () => S.settings.songTheme, set: async p => { await saveSettings({ songTheme: p }); $('#songThemeEd')._sync(); }, sample: () => (S.live && S.live.kind === 'song' && S.live.slides[S.liveIndex]) || SAMPLE_SONG });
+  buildThemeEditor($('#dictThemeEd'), { kind: 'fixed', defaults: async () => (await D()).dictTheme, get: () => S.settings.dictTheme, set: async p => { await saveSettings({ dictTheme: p }); $('#dictThemeEd')._sync(); }, sample: () => SAMPLE_WORD });
   buildThemeEditor($('#bibleThemeEd'), { kind: 'bible', defaults: async () => (await D()).bibleTheme, get: () => S.settings.bibleTheme, set: async p => { await saveSettings({ bibleTheme: p }); $('#bibleThemeEd')._sync(); }, sample: () => SAMPLE_VERSE });
   buildThemeEditor($('#logoThemeEd'), { kind: 'logo', bgOnly: true, defaults: async () => (await D()).logoTheme, resetNote: 'Reset keeps your logo picture.', get: () => S.settings.logoTheme, set: async p => { await saveSettings({ logoTheme: p }); $('#logoThemeEd')._sync(); $('#logoSize').value = S.settings.logoTheme.logoSize || 70; } });
   $('#logoSize').value = S.settings.logoTheme.logoSize || 70;
@@ -1042,11 +1049,23 @@ function renderFixedSettings() {
   box.appendChild(big);
   buildThemeEditor($('#fixedThemeEd'), { kind: 'fixed', defaults: async () => (await bridge.invoke('settings:defaults')).fixed[fixedKey], resetNote: 'Reset changes the look only, not the words.', get: () => S.settings.fixed[fixedKey].theme, set: async p => { await saveSettings({ fixed: { [fixedKey]: { theme: p } } }); $('#fixedThemeEd')._sync(); }, sample: () => fixedSlide(fixedKey) });
 }
+const SAMPLE_WORD = { type: 'text', kind: 'card', heading: 'Grace (noun)', text: 'The free and unearned favour of God toward people.', sub: '“For by grace are ye saved through faith.”' };
+const LOOK = { mode: 'bible' };
+function setLookMode(m) {
+  LOOK.mode = m;
+  $$('#lookSwitch button').forEach(b => b.classList.toggle('on', b.dataset.l === m));
+  $('#bibleThemeEd').classList.toggle('hidden', m !== 'bible');
+  $('#dictThemeEd').classList.toggle('hidden', m !== 'dict');
+  $('#lookHint').textContent = m === 'dict' ? 'How dictionary words look on the projector (Book tab → Dictionary).' : 'How Bible verses look on the projector.';
+  const ed = $(m === 'dict' ? '#dictThemeEd' : '#bibleThemeEd');
+  requestAnimationFrame(() => ed._sync && ed._sync());
+}
 function bindSettings() {
+  $$('#lookSwitch button').forEach(b => b.onclick = () => setLookMode(b.dataset.l));
   $$('#setTabs button').forEach(b => b.onclick = () => {
     $$('#setTabs button').forEach(x => x.classList.toggle('active', x === b));
     $$('.stab').forEach(t => t.classList.toggle('active', t.id === 'st-' + b.dataset.st));
-    const ed = { song: '#songThemeEd', bible: '#bibleThemeEd', logo: '#logoThemeEd', fixed: '#fixedThemeEd' }[b.dataset.st];
+    const ed = { song: '#songThemeEd', bible: LOOK.mode === 'dict' ? '#dictThemeEd' : '#bibleThemeEd', logo: '#logoThemeEd', fixed: '#fixedThemeEd' }[b.dataset.st];
     if (ed) requestAnimationFrame(() => $(ed)._sync && $(ed)._sync());
   });
   $('#tLines').onchange = e => saveSettings({ maxLinesPerSlide: Math.max(2, parseInt(e.target.value) || 6) });
@@ -1185,7 +1204,7 @@ function dictItem(res) {
     (res.senses || []).forEach(sn => sn.defs.slice(0, 6).forEach(d => slides.push({ type: 'text', kind: 'card', label: head(sn.pos), heading: head(sn.pos), text: d.text, sub: d.example ? `“${d.example}”` : '' })));
     if (res.english) slides.push({ type: 'text', kind: 'card', label: 'In English', heading: res.word, text: res.english, sub: 'In English' });
   }
-  return { title: 'Word: ' + res.word, sub: res.source || '', kind: 'dict', slides: slides.slice(0, 30), theme: S.settings.bibleTheme, source: { type: 'dict', title: res.word, result: res } };
+  return { title: 'Word: ' + res.word, sub: res.source || '', kind: 'dict', slides: slides.slice(0, 30), theme: S.settings.dictTheme, source: { type: 'dict', title: res.word, result: res } };
 }
 function linkRefs(text) {
   return esc(text).replace(/\b((?:[1-3] )?[A-Z][a-z]+\.?) (\d{1,3}):(\d{1,3})(?:[-–](\d{1,3}))?/g, (m) => { const c = m.replace('–', '-').replace('.', ''); return Books.parseReference(c) ? refChip(c) : m; });
