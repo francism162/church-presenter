@@ -135,9 +135,18 @@ In the **PPT** tab, click **✚ Make new slides** to build slides right inside P
 
 **Paste your sermon → slides**
 1. Paste the whole sermon into the big box.
-2. Pick how much text goes on each slide (**Less text, bigger letters** is best for big rooms) and a design.
-3. Click **Make slides** (works without internet), or **✨ Make slides with AI** (uses the free AI key from Settings → Chatbot).
-4. Check the slides and change anything you like.
+2. Optional: in **Your wishes for the AI**, write how you want the slides (for example "put the 3 points side by side", "add reflection questions at the end", "no more than 20 words per slide"). Praisenter remembers it for next time.
+3. Pick how much text goes on each slide (**Less text, bigger letters** is best for big rooms) and a design.
+4. Click **Make slides** (works without internet), or **✨ Make slides with AI** (uses the free AI key from Settings → Chatbot, and your wishes).
+5. Check the slides and change anything you like.
+
+The slides come out organised like a designer made them: a dark title band with a small label on every slide, and the words sitting in boxes on a light background, in dark (not bold) letters. Layouts:
+- **Title**, and a **big heading** slide for each main point (with its supporting verses).
+- **Big idea + idea boxes**: the main truth in a large box, the main points in boxes side by side.
+- **Idea boxes**: 2 to 4 ideas side by side (or 2 x 2).
+- **Numbered list**, **Heading + text in a box** (with a "Supporting Verses" strip and a coloured lead phrase), **Bible verse**, **Question**, **Two sides (compare)**, **Quote** and **Big statement**.
+
+The light designs (Navy & Gold, Crimson & Gold, Forest & Sand, Slate & Teal, Plum & Gold, Clean Blue) look like printed slides. The dark designs (Midnight Gold, Aurora Blue, Royal Purple) use white letters, like the song slides. The AI button picks the layout that fits each part of the sermon; Make slides (without AI) uses them too, but the AI is more creative.
 
 It never cuts a sentence in half just because a slide is full. Tips for the best result:
 - First line: the sermon title. The next short lines (preacher, date, Bible text) go under the title.
@@ -147,7 +156,7 @@ It never cuts a sentence in half just because a slide is full. Tips for the best
 - A quote like `"Faith is ..." — Spurgeon` becomes a quote slide.
 
 **Editing**
-- **+ New slide** adds a slide with a ready-made layout (title, heading + text, points, Bible verse, quote, blank).
+- **+ New slide** adds a slide with a ready-made layout (any of the layouts above, or blank).
 - **Add:** Text, Box, Circle, Line, Picture or Bible verse.
 - Click something to select it, drag to move (it snaps to the centre and to other items; hold **Alt** to stop snapping), drag the corners to resize. **Double-click text to type.** Select words while typing to make only those bold or coloured.
 - The right side changes the selected item: font, size, colours, bullets, alignment, a box behind the text, round corners, see-through, front/back.

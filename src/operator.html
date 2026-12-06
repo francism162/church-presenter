@@ -343,7 +343,12 @@
   <div id="smSermonPanel" class="smpanel hidden"><div class="dialog wide smsermon">
     <h3>📝 Paste your sermon → slides</h3>
     <p class="hint">Paste the whole sermon below. Praisenter keeps sentences whole, gives each main point its own slide, turns lists into bullet slides and Bible references (like <b>John 3:16</b>) into verse slides. Tips: put the title on the first line, start main points with <b>Point 1:</b>, <b>I.</b> or a short heading line, and put each Bible reference on its own line.</p>
-    <textarea id="smSermonText" spellcheck="false" placeholder="Sermon Title&#10;Pastor's name&#10;Text: John 3:16&#10;&#10;Point 1: God loves the world&#10;Write or paste your sermon here…"></textarea>
+    <div class="smboxes">
+      <label>Your sermon
+      <textarea id="smSermonText" spellcheck="false" placeholder="Sermon Title&#10;Pastor's name&#10;Text: John 3:16&#10;&#10;Point 1: God loves the world&#10;Write or paste your sermon here…"></textarea></label>
+      <label>Your wishes for the AI <span class="hint">(style, what to include, how many slides…; used by ✨ Make slides with AI, and remembered)</span>
+      <textarea id="smPrefs" spellcheck="true" placeholder="Examples:&#10;- Put the 3 main points side by side on the overview slide&#10;- Use a compare slide for life before and after Christ&#10;- Add 3 reflection questions at the end&#10;- Short titles, big words, no more than 20 words per slide&#10;- Make the application slides a numbered list"></textarea></label>
+    </div>
     <div class="row">
       <label>Text on each slide
         <select id="smWords"><option value="fewer">Less text, bigger letters</option><option value="normal" selected>Normal</option><option value="more">More text</option></select></label>

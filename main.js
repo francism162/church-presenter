@@ -849,7 +849,13 @@ async function exportPptx(deck, file, onProgress) {
   pres.title = deck.title || 'Sermon';
   const IN = (px) => +(px / 144).toFixed(3);
   const PT = (px) => +(px * 0.5).toFixed(1);
-  const hex = (c, def) => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); return m ? m[1].toUpperCase() : def; };
+  const hex = (c, def) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (m) return m[1].toUpperCase();
+    const r = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ''); if (r) return [r[1], r[2], r[3]].map(x => (+x).toString(16).padStart(2, '0')).join('').toUpperCase();
+    return def;
+  };
+  // see-through part of an rgba() colour, as PowerPoint transparency (0-100)
+  const alphaT = (c, base) => { const r = /rgba\([^)]*,\s*([\d.]+)\)/.exec(c || ''); const a = r ? parseFloat(r[1]) : 1; return Math.round(100 - (100 - (base || 0)) * a); };
   const win = new BrowserWindow({ show: false, width: 1920, height: 1080, useContentSize: true, webPreferences: { offscreen: true, contextIsolation: true } });
   try {
     await win.loadFile(path.join(__dirname, 'src', 'export.html'));
@@ -867,10 +873,11 @@ async function exportPptx(deck, file, onProgress) {
         const transparency = el.opacity != null && el.opacity < 1 ? Math.round((1 - el.opacity) * 100) : 0;
         if (el.type === 'shape') {
           const sh = el.shape || 'rect';
-          if (sh === 'line') { ps.addShape(pres.ShapeType.roundRect, { ...base, h: IN(Math.max(2, el.h)), fill: { color: hex(el.fill, 'FFFFFF'), transparency }, rectRadius: 0.5, line: { type: 'none' } }); continue; }
-          const opts = { ...base, fill: el.fill && el.fill !== 'transparent' ? { color: hex(el.fill, 'FFFFFF'), transparency } : { type: 'none' } };
-          opts.line = el.stroke && el.strokeW ? { color: hex(el.stroke, 'FFFFFF'), width: PT(el.strokeW) } : { type: 'none' };
-          if (sh === 'round') opts.rectRadius = Math.min(0.5, (el.radius ?? 36) / Math.min(el.w, el.h));
+          if (sh === 'line') { ps.addShape(pres.ShapeType.roundRect, { ...base, h: IN(Math.max(2, el.h)), fill: { color: hex(el.fill, 'FFFFFF'), transparency: alphaT(el.fill, transparency) }, rectRadius: IN(Math.max(2, el.h) / 2), line: { type: 'none' } }); continue; }
+          const opts = { ...base, fill: el.fill && el.fill !== 'transparent' ? { color: hex(el.fill, 'FFFFFF'), transparency: alphaT(el.fill, transparency) } : { type: 'none' } };
+          opts.line = el.stroke && el.strokeW ? { color: hex(el.stroke, 'FFFFFF'), width: PT(el.strokeW), transparency: alphaT(el.stroke, 0) } : { type: 'none' };
+          if (el.shadow) opts.shadow = { type: 'outer', blur: 8, offset: 3, angle: 90, color: '000000', opacity: 0.22 };
+          if (sh === 'round') opts.rectRadius = IN(Math.min(el.radius ?? 36, Math.min(el.w, el.h) / 2));
           ps.addShape(sh === 'ellipse' ? pres.ShapeType.ellipse : sh === 'round' ? pres.ShapeType.roundRect : pres.ShapeType.rect, opts);
         } else if (el.type === 'image') {
           if (!el.src) continue;
@@ -898,7 +905,7 @@ async function exportPptx(deck, file, onProgress) {
           if (el.caps) runs.forEach(rn => { rn.text = rn.text.toUpperCase(); });
           if (el.ls) o.charSpacing = PT(el.ls);
           if (el.fill) o.fill = { color: hex(el.fill, '000000'), transparency: Math.round((1 - (el.fillA ?? 1)) * 100) };
-          if (el.radius && el.fill) { o.shape = pres.ShapeType.roundRect; o.rectRadius = Math.min(0.5, el.radius / Math.min(el.w, el.h)); }
+          if (el.radius && el.fill) { o.shape = pres.ShapeType.roundRect; o.rectRadius = IN(Math.min(el.radius, Math.min(el.w, el.h) / 2)); }
           if (el.shadow) o.shadow = { type: 'outer', blur: 6, offset: 2, angle: 90, color: '000000', opacity: 0.7 };
           if (transparency) o.transparency = transparency;
           ps.addText(runs, o);

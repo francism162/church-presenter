@@ -10,8 +10,8 @@ const SM = (() => {
   // ---------------------------------------------------------------- deck helpers
   const DEFAULT_MIN = 40;
   function newDeck(title) {
-    const d = { format: 'praisenter-slides', version: 1, title: title || 'New Sermon', design: 'midnight', minFont: DEFAULT_MIN, slides: [] };
-    d.slides.push(Sermon.makeSlide('title', { title: d.title, sub: "Preacher's name · " + new Date().toLocaleDateString() }, d.design));
+    const d = { format: 'praisenter-slides', version: 1, title: title || 'New Sermon', design: 'navy', minFont: DEFAULT_MIN, slides: [] };
+    d.slides.push(Sermon.makeSlide('title', { kicker: 'Sunday Message', title: d.title, sub: "Preacher's name · " + new Date().toLocaleDateString() }, d.design));
     return d;
   }
   const slide = () => deck.slides[cur];
@@ -239,11 +239,15 @@ const SM = (() => {
     markOver(box, st, deck.slides[i]);
     $('#smOverCount').textContent = overCount() ? `⚠ ${overCount()} slide(s) have too much text` : '';
   }
+  // slides whose main text can be cut in two automatically
+  const SPLITTABLE = ['text', 'verse', 'question', 'statement', 'quote', 'content', 'points', undefined];
+  // boxes that may grow when the smallest text size needs more room
+  const GROWABLE = ['kicker', 'btitle', 'cref', 'clabel', 'bandsub', 'header', 'title', 'sub', 'ref', 'label', 'softtxt'];
   function markOver(t, st, s) {
     t.classList.toggle('over', !!st.querySelector('.del.over'));
     const m = mainText(s);
     // title and big-heading slides are never cut automatically
-    t.dataset.mainOver = m && s.kind !== 'title' && s.kind !== 'section' && st.querySelector(`.del.over[data-id="${m.id}"]`) ? '1' : '';
+    t.dataset.mainOver = m && SPLITTABLE.includes(s.kind) && st.querySelector(`.del.over[data-id="${m.id}"]`) ? '1' : '';
   }
   function overCount() { return $$('#smThumbs .smthumb.over').length; }
   let dragFrom = null;
@@ -280,9 +284,15 @@ const SM = (() => {
   function addSlide(layout) {
     endEdit(); pushUndo();
     const P = {
-      title: { title: 'Sermon Title', sub: "Preacher's name · Date" }, section: { label: 'Point 1', title: 'Main point' },
-      content: { header: 'Heading', text: 'Type your text here.' }, points: { header: 'Heading', points: ['First point', 'Second point', 'Third point'] },
-      verse: { text: 'Type the verse here', ref: 'Book 1:1' }, statement: { text: 'A short, strong sentence.' }, quote: { text: 'Type the quote here', by: 'Name' }, blank: {},
+      title: { kicker: 'Sunday Message', title: 'Sermon Title', sub: "Preacher's name · Date" }, section: { kicker: 'Point 1', title: 'Main point', sub: 'Supporting verses' },
+      overview: { kicker: 'Sermon overview', title: 'Big Idea & Main Truth', text: 'The big idea of the sermon in one sentence.', cards: [1, 2, 3].map(n => ({ label: n + '. Label', title: 'Main point ' + n, text: 'Verse references' })) },
+      cards: { kicker: 'Point 1', title: 'Heading', cards: [1, 2, 3].map(n => ({ label: String(n), title: 'Idea ' + n, text: '' })) },
+      list: { kicker: 'Point 1', title: 'Heading', items: ['First point', 'Second point', 'Third point'] },
+      text: { kicker: 'Point 1', title: 'Heading', lead: 'Lead words', text: 'Type your text here.', verses: 'Book 1:1 • Book 2:2' },
+      verse: { kicker: 'Scripture', title: 'Book 1:1', text: 'Type the verse here', ref: 'Book 1:1' },
+      question: { kicker: 'Discussion & reflection', title: 'Reflection Questions', label: 'Question 1', text: 'Type the question here?' },
+      compare: { kicker: 'Point 1', title: 'Heading', left: { label: 'Before', title: 'Title', text: 'Text' }, right: { label: 'After', title: 'Title', text: 'Text' } },
+      statement: { text: 'A short, strong sentence.' }, quote: { text: 'Type the quote here', by: 'Name' }, blank: {},
     }[layout] || {};
     const s = Sermon.makeSlide(layout, P, deck.design);
     deck.slides.splice(cur + 1, 0, s); cur++;
@@ -299,7 +309,7 @@ const SM = (() => {
   // the main text of a slide: the body or verse text if there is one, otherwise the longest text
   function mainText(s) {
     const texts = s.els.filter(e => e.type === 'text');
-    const pri = (e) => (e.role === 'body' || e.role === 'verse' ? 1000 : 0) + Sermon.wordsOf(plain(e.html));
+    const pri = (e) => (['body', 'verse', 'ink', 'inkQuote', 'ibig'].includes(e.role) ? 1000 : 0) + Sermon.wordsOf(plain(e.html));
     return texts.slice().sort((a, b) => pri(b) - pri(a))[0] || null;
   }
   function splitSlideAt(i) {
@@ -334,7 +344,7 @@ const SM = (() => {
     let did = false;
     th.querySelectorAll('.del.over').forEach(n => {
       const e = s.els.find(x => x.id === n.dataset.id);
-      if (!e || (e === m && s.kind !== 'title' && s.kind !== 'section')) return;
+      if (!e || (e === m && SPLITTABLE.includes(s.kind)) || (!GROWABLE.includes(e.role) && e !== m)) return;
       const t = n.querySelector('.dtxt'); const cs = getComputedStyle(n);
       const need = Math.ceil(t.scrollHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 4);
       const d = need - e.h; if (d <= 0) return;
@@ -557,13 +567,15 @@ const SM = (() => {
   function addEl(e) { endEdit(); pushUndo(); e.id = Sermon.uid(); slide().els.push(e); sel = e.id; changed(); return e; }
   function addText() {
     const D = Sermon.designById(deck.design);
-    const e = addEl({ type: 'text', role: 'body', x: 460, y: 440, w: 1000, h: 200, html: '<div>Type here</div>', align: 'center', valign: 'middle', size: 72, lh: 1.25, fit: true, ...Sermon.roleStyle('body', D, slide().kind === 'title' || slide().kind === 'section') });
+    const onBand = slide().kind === 'section';
+    const e = addEl({ type: 'text', role: onBand ? 'btitle' : 'ink', x: 460, y: 440, w: 1000, h: 200, html: '<div>Type here</div>', align: 'center', valign: 'middle', size: 64, lh: 1.25, fit: true, ...Sermon.roleStyle(onBand ? 'btitle' : 'ink', D) });
     setTimeout(() => { beginEdit(e.id); const t = elsLayer().querySelector(`.del[data-id="${e.id}"] .dtxt`); if (t) { const r = document.createRange(); r.selectNodeContents(t); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } }, 30);
   }
   function addShape(shape) {
     const D = Sermon.designById(deck.design);
     const g = { rect: [560, 340, 800, 400], round: [560, 340, 800, 400], ellipse: [760, 340, 400, 400], line: [660, 537, 600, 6] }[shape];
-    addEl({ type: 'shape', shape, x: g[0], y: g[1], w: g[2], h: g[3], fill: shape === 'line' ? D.accent : (D.shadow ? '#000000' : D.accent), opacity: shape === 'line' ? 1 : 0.45, radius: shape === 'round' ? 36 : 0 });
+    const role = shape === 'line' ? 'bandline' : shape === 'round' ? 'card' : 'cardDark';
+    addEl({ type: 'shape', shape, role, x: g[0], y: g[1], w: g[2], h: g[3], radius: shape === 'round' ? 16 : 0, ...Sermon.roleStyle(role, D) });
   }
   async function shrinkImage(file, maxW, maxH, opaque) {
     const url = await bridge.invoke('file:dataUrl', file);
@@ -629,6 +641,7 @@ const SM = (() => {
     const fresh = deck.slides.length <= 1;
     $$('input[name=smWhere]').forEach(r => { r.checked = r.value === (fresh ? 'replace' : 'after'); });
     $('#smSMsg').textContent = '';
+    if (!$('#smPrefs').value) $('#smPrefs').value = localStorage.getItem('smPrefs') || '';
     setTimeout(() => $('#smSermonText').focus(), 0);
   }
   async function makeFromSermon(useAI) {
@@ -641,7 +654,7 @@ const SM = (() => {
       let plans = null;
       if (useAI) {
         msg.textContent = '✨ The AI is reading the sermon and planning the slides… (this can take up to a minute)';
-        const r = await bridge.invoke('ai:chat', Sermon.aiMessages(text, { maxWords: max, shorten: $('#smShorten').checked }));
+        const r = await bridge.invoke('ai:chat', Sermon.aiMessages(text, { maxWords: max, shorten: $('#smShorten').checked, prefs: $('#smPrefs').value }));
         if (r.error === 'nokey') { msg.innerHTML = 'The AI needs a free key first. Open <b>⚙ Settings → 💬 Chatbot</b>, or use <b>Make slides</b> (works without internet).'; return; }
         if (r.error) { msg.textContent = 'The AI could not help right now: ' + r.error.split('\n')[0] + ' Using the quick way instead.'; }
         else { plans = Sermon.parseAi(r.text); if (!plans) msg.textContent = 'The AI answer could not be used. Using the quick way instead.'; }
@@ -811,6 +824,7 @@ const SM = (() => {
     $('#smVerseCancel').onclick = () => $('#smVersePanel').classList.add('hidden');
     $('#smVerseRef').onkeydown = (e) => { if (e.key === 'Enter') addVerse(); };
     $('#smSermonBtn').onclick = openSermonPanel;
+    $('#smPrefs').oninput = () => localStorage.setItem('smPrefs', $('#smPrefs').value);
     $('#smSCancel').onclick = () => $('#smSermonPanel').classList.add('hidden');
     $('#smSMake').onclick = () => makeFromSermon(false);
     $('#smSAI').onclick = () => makeFromSermon(true);

@@ -55,6 +55,7 @@
         const e = document.createElement(tag);
         const col = n.style && n.style.color || n.getAttribute('color');
         if (col && /^[#a-z0-9(),.\s%]+$/i.test(col) && tag !== 'br') e.style.color = col;
+        if (tag === 'span' && n.getAttribute && n.getAttribute('data-lead') === '1') e.setAttribute('data-lead', '1');
         if (n.style && n.style.fontWeight) { if (/^(bold|[6-9]00)$/.test(n.style.fontWeight)) e.style.fontWeight = '700'; else if (/^(normal|[1-4]00)$/.test(n.style.fontWeight)) e.style.fontWeight = '400'; }
         if (n.style && n.style.fontStyle) { if (n.style.fontStyle === 'italic') e.style.fontStyle = 'italic'; else if (n.style.fontStyle === 'normal') e.style.fontStyle = 'normal'; }
         if (n.style && /underline/.test(n.style.textDecoration || n.style.textDecorationLine || '')) e.style.textDecoration = 'underline';
@@ -97,6 +98,7 @@
       } else {
         d.style.background = e.fill || 'transparent';
         if (e.stroke && e.strokeW) d.style.border = `${e.strokeW}px solid ${e.stroke}`;
+        if (e.shadow) d.style.boxShadow = '0 6px 18px rgba(0,0,0,.22)';
         d.style.borderRadius = sh === 'ellipse' ? '50%' : sh === 'round' ? (e.radius ?? 36) + 'px' : (e.radius || 0) + 'px';
       }
     } else if (e.type === 'image') {

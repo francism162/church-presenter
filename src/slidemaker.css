@@ -62,3 +62,7 @@
 .smfmt .btn.small { padding: 4px 8px; }
 .card .tpv.fit { flex: none; }
 .card .lab > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smboxes { display: grid; grid-template-columns: 1.6fr 1fr; gap: 12px; }
+.smboxes label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #bbc; }
+.smboxes textarea { height: 44vh; font-family: inherit; font-size: 14px; }
+.smsermon { width: 1200px; }
