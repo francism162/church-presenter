@@ -140,6 +140,8 @@ In the **PPT** tab, click **✚ Make new slides** to build slides right inside P
 4. Click **Make slides** (works without internet), or **✨ Make slides with AI** (uses the free AI key from Settings → Chatbot, and your wishes).
 5. Check the slides and change anything you like.
 
+If the AI cannot help (no internet, free limit used up, or an answer the app cannot read), the box stays open and shows the reason in red. Nothing is changed: press **✨ Make slides with AI** to try again, or **Make slides** for the quick way. The message at the bottom always says which way made the slides. Your wishes are only used by the AI button.
+
 The slides come out organised like a designer made them: a dark title band with a small label on every slide, and the words sitting in boxes on a light background, in dark (not bold) letters. Layouts:
 - **Title**, and a **big heading** slide for each main point (with its supporting verses).
 - **Big idea + idea boxes**: the main truth in a large box, the main points in boxes side by side.
@@ -150,7 +152,10 @@ The light designs (Navy & Gold, Crimson & Gold, Forest & Sand, Slate & Teal, Plu
 
 It never cuts a sentence in half just because a slide is full. Tips for the best result:
 - First line: the sermon title. The next short lines (preacher, date, Bible text) go under the title.
-- Start main points with **Point 1:**, **I.** or a short heading line. Each point gets its own big heading slide.
+- Start main points with **Point 1:**, **I.**, **1. Before the Birth: God Planned the Rescue** (a numbered line on its own) or a short heading line. Each point gets its own big heading slide.
+- **Big Idea:** (or Main Idea, Theme) goes in the large box of the overview slide, with the main points in boxes under it.
+- A line with only Bible references (`Genesis 3:15, Isaiah 7:14`) under a point becomes that point's **Supporting Verses**.
+- A heading like **Manger vs. Cross** becomes a two-sides slide. **Application**, **Conclusion**, **Reflection questions** and similar headings start a new part.
 - Lines starting with **-**, **•** or **1.** become bullet slides (at most 4 points each).
 - A Bible reference on its own line (for example `John 3:16` or `Text: Romans 8:28-30`) becomes verse slides, with the words filled in from your Bible version (Book tab). If you wrote the verse words yourself, they are used as written.
 - A quote like `"Faith is ..." — Spurgeon` becomes a quote slide.

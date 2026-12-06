@@ -94,10 +94,10 @@ async function xfetch(url, opts) {
   try { const { net } = require('electron'); return await net.fetch(url, opts); }
   catch (e) { if (e && e.name === 'AbortError') throw e; return fetch(url, opts); }
 }
-async function aiPost(url, key, body, id) {
+async function aiPost(url, key, body, id, waitMs) {
   const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key };
   if (id === 'openrouter') headers['X-Title'] = 'Praisenter';
-  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 90000);
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), waitMs || 90000);
   try {
     const r = await xfetch(url, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal: ctrl.signal });
     const txt = await r.text(); let j = null; try { j = JSON.parse(txt); } catch {}
@@ -117,10 +117,21 @@ async function aiPickModel(id, key) {
   for (const w of want) { const hit = ids.filter(x => w.test(x) && !bad.test(x)).sort().reverse()[0]; if (hit) return hit; }
   return null;
 }
-async function aiCall(id, key, model, messages) {
+async function aiCall(id, key, model, messages, opts = {}) {
   const pr = AI_PROVIDERS[id];
   let use = model || aiModelCache[id] || pr.model;
-  const send = (m) => aiPost(pr.url, key, { model: m, messages, temperature: 0.4 }, id);
+  let extra = {};
+  if (opts.maxTokens) extra.max_tokens = opts.maxTokens;
+  if (opts.json) extra.response_format = { type: 'json_object' };
+  if (opts.json && (id === 'gemini' || id === 'groq')) extra.reasoning_effort = 'low';   // faster, and leaves room for the slides
+  const post = (m) => aiPost(pr.url, key, { model: m, messages, temperature: 0.4, ...extra }, id, opts.waitMs);
+  // some models refuse "JSON mode" or a big answer size: ask again plainly
+  const send = async (m) => {
+    try { return await post(m); } catch (err) {
+      if (err.status !== 400 || !Object.keys(extra).length) throw err;
+      extra = {}; return post(m);
+    }
+  };
   let j;
   try { j = await send(use); } catch (err) {
     if (model || !(err.status === 404 || err.status === 400 && /model/i.test(err.message))) throw err;
@@ -130,7 +141,10 @@ async function aiCall(id, key, model, messages) {
     j = await send(use);
   }
   const c = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-  if (!c || !String(c).trim()) throw new Error('The AI sent an empty answer. Please ask again.');
+  if (!c || !String(c).trim()) {
+    const why = j && j.choices && j.choices[0] && j.choices[0].finish_reason;
+    throw new Error(why === 'length' ? 'the AI ran out of room before writing its answer. Try again, or paste a shorter sermon.' : 'The AI sent an empty answer. Please ask again.');
+  }
   return String(c).replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 }
 function aiFriendly(err) {
@@ -636,14 +650,14 @@ function registerIpc() {
     }
     return { error: errors.join('\n') };
   });
-  ipcMain.handle('ai:chat', async (e, messages) => {
+  ipcMain.handle('ai:chat', async (e, messages, opts) => {
     const d = readAi();
     // the chosen service first; if it fails (e.g. free limit reached), any other service that has a key
     const order = [d.provider, ...Object.keys(AI_PROVIDERS).filter(x => x !== d.provider)].filter(id => decKey(d.keys[id]));
     if (!order.length) return { error: 'nokey' };
     const errors = [];
     for (const id of order) {
-      try { return { text: await aiCall(id, decKey(d.keys[id]), d.models[id], messages), provider: AI_PROVIDERS[id].name }; }
+      try { return { text: await aiCall(id, decKey(d.keys[id]), d.models[id], messages, opts || {}), provider: AI_PROVIDERS[id].name }; }
       catch (err) { errors.push(`${AI_PROVIDERS[id].name}: ${aiFriendly(err)}`); }
     }
     return { error: errors.join('\n') };

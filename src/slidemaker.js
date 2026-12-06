@@ -650,16 +650,31 @@ const SM = (() => {
     const max = wordsSetting(), design = $('#smSDesign').value;
     const btns = $$('#smSermonPanel button'); btns.forEach(b => b.disabled = true);
     const msg = $('#smSMsg');
+    msg.classList.remove('bad');
+    const fail = (html) => { msg.classList.add('bad'); msg.innerHTML = html + '<br>Nothing was changed. Press <b>✨ Make slides with AI</b> to try again, or <b>Make slides</b> for the quick way (no AI, your wishes are not used).'; };
+    let tick = null;
     try {
-      let plans = null;
+      let plans = null, aiName = '';
       if (useAI) {
-        msg.textContent = '✨ The AI is reading the sermon and planning the slides… (this can take up to a minute)';
-        const r = await bridge.invoke('ai:chat', Sermon.aiMessages(text, { maxWords: max, shorten: $('#smShorten').checked, prefs: $('#smPrefs').value }));
-        if (r.error === 'nokey') { msg.innerHTML = 'The AI needs a free key first. Open <b>⚙ Settings → 💬 Chatbot</b>, or use <b>Make slides</b> (works without internet).'; return; }
-        if (r.error) { msg.textContent = 'The AI could not help right now: ' + r.error.split('\n')[0] + ' Using the quick way instead.'; }
-        else { plans = Sermon.parseAi(r.text); if (!plans) msg.textContent = 'The AI answer could not be used. Using the quick way instead.'; }
+        const t0 = Date.now();
+        const say = () => { msg.textContent = `✨ The AI is reading the sermon and planning the slides… ${Math.round((Date.now() - t0) / 1000)}s (this can take up to 2 minutes)`; };
+        say(); tick = setInterval(say, 1000);
+        let r;
+        try { r = await bridge.invoke('ai:chat', Sermon.aiMessages(text, { maxWords: max, shorten: $('#smShorten').checked, prefs: $('#smPrefs').value }), { json: true, maxTokens: 16000, waitMs: 150000 }); }
+        catch (e) { r = { error: String(e.message || e) }; }
+        clearInterval(tick); tick = null;
+        if (r.error === 'nokey') { fail('The AI needs a free key first. Open <b>⚙ Settings → 💬 Chatbot</b> and add one.'); return; }
+        if (r.error) { fail('⚠ The AI could not make the slides: ' + esc(r.error.split('\n').join(' · '))); return; }
+        plans = Sermon.parseAi(r.text);
+        if (!plans || plans.length < 2) {
+          console.warn('[Slide Maker] AI answer could not be read (' + String(r.text || '').length + ' characters):', r.text);
+          fail('⚠ The AI answered, but not in the slide format the app understands' + (r.provider ? ' (' + esc(r.provider) + ')' : '') + '.');
+          return;
+        }
+        aiName = r.provider || 'AI';
+      } else {
+        plans = Sermon.planSermon(text, { maxWords: max });
       }
-      if (!plans) plans = Sermon.planSermon(text, { maxWords: max });
       if (!plans.length) { msg.textContent = 'Nothing to make slides from.'; return; }
       msg.textContent = 'Making slides…';
       const slides = await Sermon.buildFromPlans(plans, design, { maxWords: max, lookup: $('#smFillVerses').checked ? lookup : null });
@@ -673,9 +688,10 @@ const SM = (() => {
       cur = from;
       $('#smSermonPanel').classList.add('hidden');
       changed(true); go(cur);
-      toast(`Made ${slides.length + extra} slides${useAI && plans ? ' with AI help' : ''}. Check them and change anything you like.`);
-    } catch (err) { msg.textContent = 'Something went wrong: ' + (err.message || err); }
-    finally { btns.forEach(b => b.disabled = false); }
+      toast(aiName ? `✨ The AI (${aiName}) made ${slides.length + extra} slides. Check them and change anything you like.`
+        : `Made ${slides.length + extra} slides the quick way (no AI)${$('#smPrefs').value.trim() ? '. Your wishes for the AI were not used: press ✨ Make slides with AI for that' : ''}. Check them and change anything you like.`);
+    } catch (err) { msg.classList.add('bad'); msg.textContent = 'Something went wrong: ' + (err.message || err); }
+    finally { if (tick) clearInterval(tick); btns.forEach(b => b.disabled = false); }
   }
 
   // ---------------------------------------------------------------- save / open / present

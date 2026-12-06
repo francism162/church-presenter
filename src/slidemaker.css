@@ -66,3 +66,4 @@
 .smboxes label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #bbc; }
 .smboxes textarea { height: 44vh; font-family: inherit; font-size: 14px; }
 .smsermon { width: 1200px; }
+.smmsg.bad { color: #ff9a8a; }

@@ -80,7 +80,7 @@
   function R(role, x, y, w, h, extra) { return { id: uid(), type: 'shape', shape: 'rect', role, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), ...extra }; }
   const RR = (role, x, y, w, h, extra) => R(role, x, y, w, h, { shape: 'round', radius: 16, ...extra });
   // a comfortable size for text in a box: fewer words, bigger letters
-  function inkSize(n) { return n <= 10 ? 88 : n <= 20 ? 78 : n <= 32 ? 70 : n <= 45 ? 60 : 54; }
+  function inkSize(n) { return n <= 10 ? 100 : n <= 20 ? 90 : n <= 32 ? 80 : n <= 45 ? 68 : 58; }
   // "Hope for every season: Because God…" -> coloured lead words
   function leadHtml(lead, text, D) {
     const body = esc(text || '');
@@ -158,7 +158,7 @@
         const y = top + i * (rh + gap);
         out.push(RR('card', 140, y, 1640, rh, { radius: 12 }), RR('cardDark', 140, y, 140, rh, { radius: 12 }),
           T('numtxt', 140, y, 140, rh, lines(String(i + 1)), { size: Math.min(72, rh * 0.5), align: 'center' }),
-          T('ink', 320, y + 10, 1420, rh - 20, lines(t), { size: Math.min(60, inkSize(wordsOf(t)), rh * 0.42) }));
+          T('ink', 320, y + 10, 1420, rh - 20, lines(t), { size: Math.min(72, inkSize(wordsOf(t)), rh * 0.4) }));
       });
       return out;
     },
@@ -193,8 +193,10 @@
         const x = 140 + i * 840;
         out.push(RR('card', x, 250, 800, 780, { radius: 14 }), RR('cardDark', x, 250, 800, 110, { radius: 14 }),
           T('clabel', x + 36, 250, 728, 110, lines(up(c.label || (i ? 'After' : 'Before'))), { size: 40 }),
-          T('ititle', x + 40, 390, 720, 170, lines(c.title || ''), { size: 58, valign: 'top', lh: 1.1 }),
-          T('ink', x + 40, 570, 720, 420, lines(c.text || ''), { size: 52, valign: 'top' }));
+          ...(c.title && c.text ? [T('ititle', x + 40, 390, 720, 170, lines(c.title), { size: 58, valign: 'top', lh: 1.1 }),
+            T('ink', x + 40, 570, 720, 420, lines(c.text), { size: 52, valign: 'top' })]
+            : c.title ? [T('ititle', x + 40, 400, 720, 590, lines(c.title), { size: 76, lh: 1.15 })]
+            : [T('ink', x + 40, 400, 720, 590, lines(c.text || ''), { size: Math.min(68, inkSize(wordsOf(c.text)) - 8), lh: 1.25 })]));
       });
       return out;
     },
@@ -299,6 +301,8 @@
     }
     return null;
   }
+  const BIG_RE = /^((?:the\s+)?(?:big|main|key|central|core)\s+(?:idea|truth|point|thought)|theme|thesis|proposition|bottom line|takeaway|sentrong mensahe|pangunahing ideya)\s*[:\-–—]\s*(.+)$/i;
+  const PART_RE = /^(intro|introduction|opening|application|applications|apply it|conclusion|closing|summary|response|our response|invitation|prayer|closing prayer|reflection|reflections|reflection questions|small group questions|small group|discussion|discussion questions|questions|takeaways?|panimula|aplikasyon|konklusyon|pagtapos|pangwakas|panalangin)$/i;
   const LABEL_RE = /^(text|scripture|scriptures|reading|bible reading|key verse|key text|memory verse|read|verse|basahin|teksto|bersikulo|kasulatan)\s*[:\-–—]\s*/i;
   const QUOTED = /^["“'‘].+["”'’][.!?]?$/;
   const stripQuotes = (s) => s.replace(/^["“'‘]\s*/, '').replace(/\s*["”'’]([.!?]?)$/, '$1').trim();
@@ -315,8 +319,13 @@
     }
     if ((m = s.match(/^((?:point|part|step|lesson|key|truth|principle|reason|punto|bahin)\s*(?:\d+|one|two|three|four|five|six|seven|[ivx]{1,4}))\s*[:.\-–—)]?\s*(.*)$/i)) && wordsOf(m[2]) <= 14)
       return { t: 'main', label: m[1].replace(/\s+/g, ' '), text: m[2].trim() };
+    if ((m = s.match(BIG_RE)) && wordsOf(m[2]) >= 4) return { t: 'big', label: m[1], text: m[2].trim() };
     // a reference line ("John 3:16", "Text: Romans 8:28", "“For God so loved…” - John 3:16")
     const body = s.replace(LABEL_RE, '');
+    // only references: "Genesis 3:15, Isaiah 7:14" or "Text: Isaiah 9:6; Luke 2:10-11"
+    const refsHere = allRefs(body);
+    if (refsHere.length >= 2 && body.replace(REF_RE, ' ').replace(/\b(and|at|kag|&)\b/gi, ' ').replace(/[^A-Za-zÀ-ÿ]/g, '').length < 3)
+      return { t: 'refs', refs: uniq(refsHere), label: LABEL_RE.test(s) };
     const ref = findRef(body);
     if (ref) {
       const before = body.slice(0, ref.index).replace(/[\s\-–—(,:]+$/, '').trim();
@@ -327,12 +336,16 @@
       if (after && !before && (QUOTED.test(after) || LABEL_RE.test(s) || /^[-–—:]/.test(body.slice(ref.end).trim()))) return { t: 'verse', ref, text: stripQuotes(after) };
     }
     if ((m = s.match(/^([IVX]{1,4}|\d{1,2}|[A-Ha-h])[.)]\s+(.+)$/))) {
-      if (wordsOf(m[2]) <= 10 && !/[.,;!?]$/.test(m[2]) && /^[IVX]+$/.test(m[1])) return { t: 'main', label: '', num: m[1], text: m[2] };
-      return { t: 'bullet', text: m[2].trim(), numbered: true };
+      const short = wordsOf(m[2]) <= 12 && !/[.,;!?]$/.test(m[2]);
+      if (short && /^[IVX]+$/.test(m[1]) && wordsOf(m[2]) <= 10) return { t: 'main', label: '', num: m[1], text: m[2] };
+      return { t: 'bullet', text: m[2].trim(), numbered: true, maybeMain: short && /^\d+$/.test(m[1]) };
     }
     if ((m = s.match(/^[-*•·▪◦‣>✓✔→]\s*(.+)$/))) return { t: 'bullet', text: m[1].trim() };
     if ((m = s.match(/^["“](.+)["”]\s*[-–—]+\s*(.{2,60})$/))) return { t: 'quote', text: m[1].trim(), by: m[2].trim() };
     const wc = wordsOf(s);
+    const plain = s.replace(/:$/, '').trim();
+    if (PART_RE.test(plain)) return { t: 'part', text: titleCase(plain) };
+    if (wc <= 9 && (m = plain.match(/^(.{2,40}?)\s+(?:vs\.?|versus|v\.)\s+(.{2,40})$/i))) return { t: 'versus', text: titleCase(plain), a: m[1].trim(), b: m[2].trim() };
     if (wc <= 12 && s === s.toUpperCase() && /[A-Z]/.test(s)) return { t: 'heading', text: s, strong: true };
     if (wc <= 9 && !/[.,;!?…"”]$/.test(s) && /^[A-Z0-9¿¡"“'‘]/.test(s)) return { t: 'heading', text: s.replace(/:$/, '') , intro: /:$/.test(s) };
     return { t: 'para', text: s };
@@ -372,15 +385,22 @@
     blocks.forEach((b, bi) => {
       let para = [];
       const flush = () => { if (para.length) items.push({ t: 'para', text: para.join(' '), block: bi }); para = []; };
-      b.forEach(l => {
-        const c = classify(l); c.block = bi;
+      const cs = b.map(l => classify(l));
+      cs.forEach((c, k) => {
+        if (c.maybeMain && !(cs[k - 1] && cs[k - 1].numbered) && !(cs[k + 1] && cs[k + 1].numbered) && (k === 0 || cs[k - 1].t === 'heading')) {
+          const lm = c.text.match(/^([^:]{3,40}):\s*(.{3,})$/);
+          cs[k] = { t: 'main', num: true, label: lm ? lm[1].trim() : '', text: (lm ? lm[2] : c.text).trim() };
+        }
+      });
+      cs.forEach(c => {
+        c.block = bi;
         if (c.t === 'para') para.push(c.text); else { flush(); items.push(c); }
       });
       flush();
     });
 
     const plans = [];
-    let i = 0, sermonTitle = '';
+    let i = 0, sermonTitle = '', titleTexts = [];
     const points = [];          // main points, for the overview slide
     let cur = null;             // the point (or part) we are in: { kicker, title, refs, plans }
     let intro = [];             // paragraphs before the first point
@@ -392,14 +412,16 @@
         const x = items[i];
         if (x.block !== t.block && !(x.t === 'verse' && i === 1)) break;
         if (x.t === 'verse') { sub.push(x.ref.text); titleVerses.push(x); i++; continue; }
+        if (x.t === 'refs') { sub.push(x.refs.join(' • ')); x.refs.forEach(r => { const f = findRef(r); if (f) titleVerses.push({ ref: f, text: '' }); }); i++; continue; }
         if (wordsOf(x.text) <= 12 && x.t !== 'bullet') { sub.push(x.text); i++; continue; }
         break;
       }
       sermonTitle = titleCase(t.label ? t.label + ': ' + t.text : t.text);
       plans.push({ layout: 'title', kicker: 'Sunday Message', title: sermonTitle, sub: sub.join('\n') });
-      titleVerses.forEach(v => plans.push({ layout: 'verse', kicker: 'Our text today', ref: v.ref, text: v.text }));
+      titleTexts = titleVerses;
     }
     const overviewAt = plans.length;
+    let bigIdea = '', bigAt = -1;
     const here = () => cur || { kicker: intro.length || !points.length ? 'Introduction' : '', title: sermonTitle, refs: [] };
     const push = (p) => { plans.push(p); if (cur) cur.plans.push(p); };
     let qn = 0;
@@ -407,12 +429,42 @@
       const it = items[i];
       const next = items[i + 1];
       if (it.t === 'main') {
-        const label = it.label ? titleCase(it.label) : (it.num ? 'Point ' + (points.length + 1) : '');
+        const n = points.length + 1;
+        const named = it.label && !/^(point|part|step|punto|bahin)\b/i.test(it.label);
+        const label = it.label ? titleCase(it.label) : (it.num ? 'Point ' + n : '');
         const title = titleCase(it.text || '') || label;
-        cur = { kicker: label || 'Point ' + (points.length + 1), title, refs: [], plans: [] };
-        cur.section = { layout: 'section', kicker: cur.kicker, title };
+        cur = { kicker: named ? 'Point ' + n : (label || 'Point ' + n), name: named ? label : '', title, refs: [], plans: [] };
+        cur.section = { layout: 'section', kicker: named ? `Point ${n} · ${label}` : cur.kicker, title };
         points.push(cur);
         plans.push(cur.section);
+      } else if (it.t === 'big') {
+        bigIdea = it.text;
+        bigAt = plans.length;
+        push({ layout: 'text', kicker: 'The Big Idea', title: sermonTitle || 'The Big Idea', text: it.text, big: true });
+      } else if (it.t === 'refs') {
+        if (cur) cur.refs.push(...it.refs);
+        else it.refs.forEach(r => { const f = findRef(r); if (f) push({ layout: 'verse', kicker: 'Scripture', ref: f, text: '' }); });
+      } else if (it.t === 'part') {
+        cur = { kicker: it.text, title: sermonTitle || it.text, refs: [], plans: [], part: true };
+        if (!next || ['heading', 'main', 'part'].includes(next.t)) push({ layout: 'statement', text: it.text });
+      } else if (it.t === 'versus') {
+        // "Manger vs. Cross": sentences about each side go in their own box
+        const sents = [];
+        while (items[i + 1] && items[i + 1].t === 'para') sents.push(...sentences(items[++i].text));
+        const key = (x) => x.replace(/^(the|a|an|ang|si)\s+/i, '').split(/\s+/)[0].toLowerCase().replace(/[^a-zà-ÿ]/g, '');
+        const ka = key(it.a), kb = key(it.b);
+        const L = [], R = [], both = [];
+        sents.forEach(t => { const lo = t.toLowerCase(), ha = ka && lo.includes(ka), hb = kb && lo.includes(kb); (ha && hb ? both : ha ? L : hb ? R : both).push(t); });
+        const h = here();
+        if (L.length && R.length) {
+          const side = (lab, arr) => { const t = arr.join(' '); return wordsOf(t) <= 14 ? { label: lab, title: t, text: '' } : { label: lab, title: '', text: t }; };
+          cur = { kicker: 'Compare', title: it.text, refs: [], plans: [], part: true };
+          push({ layout: 'compare', kicker: 'Compare', title: it.text, left: side(titleCase(it.a), L), right: side(titleCase(it.b), R) });
+          both.forEach(t => push(wordsOf(t) <= 22 ? { layout: 'statement', text: t } : { layout: 'text', kicker: 'Compare', title: it.text, text: t }));
+        } else {
+          chunkSentences(sents.join(' '), max).forEach(c => push({ layout: 'text', kicker: h.kicker, title: it.text, text: c }));
+          if (!sents.length) push({ layout: 'statement', text: it.text });
+        }
       } else if (it.t === 'heading') {
         const h = titleCase(it.text);
         if (!next || next.t === 'heading' || next.t === 'main') push({ layout: 'statement', text: h });
@@ -428,6 +480,7 @@
         while (items[i + 1] && items[i + 1].t === 'bullet') list.push(items[++i].text);
         const h = here();
         if (list.every(isQuestion)) { list.forEach(q => push({ layout: 'question', kicker: 'Discussion & reflection', title: h.title || sermonTitle, label: 'Question ' + (++qn), text: q })); continue; }
+        if (list.length === 1) { push(wordsOf(list[0]) <= 16 ? { layout: 'statement', text: list[0] } : { layout: 'text', kicker: h.kicker, title: h.title, text: list[0] }); continue; }
         const short = list.every(x => wordsOf(x) <= 8);
         if (short && list.length >= 2 && list.length <= 4) push({ layout: 'cards', kicker: h.kicker, title: h.title, cards: list.map((x, k) => ({ label: String(k + 1), title: x })) });
         else if (list.some(x => wordsOf(x) > max)) list.forEach(x => chunkSentences(x, max).forEach(c => push({ layout: 'text', kicker: h.kicker, title: h.title, text: c })));
@@ -470,12 +523,19 @@
     // overview: the big idea and the main points side by side
     if (points.length >= 2) {
       const firstIntro = intro.length ? sentences(intro[0]) : [];
-      const big = firstIntro.find(s => wordsOf(s) >= 8 && wordsOf(s) <= 32) || '';
+      let big = bigIdea && wordsOf(bigIdea) <= 34 ? bigIdea : '';
+      if (bigIdea && !big) big = sentences(bigIdea).find(s => wordsOf(s) >= 6 && wordsOf(s) <= 32) || '';
+      if (!big) big = firstIntro.find(s => wordsOf(s) >= 8 && wordsOf(s) <= 32) || '';
+      if (big && big === bigIdea && bigAt >= 0) plans.splice(plans.findIndex(p => p.big), 1);
       const ov = points.length <= 4
-        ? { layout: 'overview', kicker: 'Sermon overview', title: big ? 'Big Idea & Main Points' : 'Main Points', text: big, cards: points.map((p, k) => ({ label: p.kicker && !/^point/i.test(p.kicker) ? `${k + 1}. ${p.kicker}` : `Point ${k + 1}`, title: p.title, text: p.cardText || '' })) }
+        ? { layout: 'overview', kicker: 'Sermon overview', title: big ? 'Big Idea & Main Points' : 'Main Points', text: big, cards: points.map((p, k) => ({ label: p.name ? `${k + 1}. ${p.name}` : p.kicker && !/^point/i.test(p.kicker) ? `${k + 1}. ${p.kicker}` : `Point ${k + 1}`, title: p.title, text: p.cardText || '' })) }
         : { layout: 'list', kicker: 'Sermon overview', title: 'Main Points', items: points.map(p => p.title) };
       plans.splice(overviewAt, 0, ov);
     }
+    // the sermon text(s) come right after the title and overview
+    const tv = titleTexts.map(v => ({ layout: 'verse', kicker: 'Our text today', ref: v.ref, text: v.text }));
+    plans.splice(points.length >= 2 ? overviewAt + 1 : overviewAt, 0, ...tv);
+    plans.forEach(p => { delete p.big; });
     return plans;
   }
 
@@ -556,7 +616,9 @@ How to design the deck:
 - Split only between sentences. Never cut a sentence in the middle of a thought.
 - You may write short titles, kickers, labels and card titles that summarise the pastor's ideas. ${opts.shorten ? 'You may also shorten long paragraphs into their key sentences, using the pastor\'s own words. Do not add new ideas.' : 'For the main "text" of slides, keep the pastor\'s own words; do not reword or add ideas.'}
 - Bible words: copy them exactly from the sermon if they are there. If only a reference is given, use "text":"" and the app fills in the words. Never write verse words from memory.
-- Keep the language of the sermon (English, Tagalog/Filipino, Hiligaynon or mixed).`;
+- Make every slide feel full and finished, like the pastor's own slides: every card gets a label, a title AND a text line (a short explanation or its verse references); a "section" slide gets its verse references in "sub"; a "text" slide gets a "lead" and its "verses" when the sermon gives any. Never leave a box with only one or two words.
+- Keep the language of the sermon (English, Tagalog/Filipino, Hiligaynon or mixed).
+- Your whole answer must be one JSON object that starts with {"slides":[ and nothing else.`;
     const msgs = [{ role: 'system', content: sys }];
     const prefs = String(opts.prefs || '').trim();
     let user = 'Sermon:\n\n' + text;
@@ -564,19 +626,52 @@ How to design the deck:
     msgs.push({ role: 'user', content: user });
     return msgs;
   }
+  // An answer that was cut off (the AI ran out of room) still has good slides at the start:
+  // keep every slide object that was finished and close the brackets.
+  function repairJson(s) {
+    const start = s.search(/[[{]/); if (start < 0) return null;
+    const stack = []; let inStr = false, esc = false, lastGood = -1, goodStack = null;
+    for (let i = start; i < s.length; i++) {
+      const ch = s[i];
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true;
+      else if (ch === '{' || ch === '[') stack.push(ch);
+      else if (ch === '}' || ch === ']') {
+        stack.pop();
+        // a slide just ended: we are back inside the slides array
+        if (ch === '}' && stack.length && stack[stack.length - 1] === '[') { lastGood = i; goodStack = stack.slice(); }
+      }
+    }
+    if (lastGood < 0) return null;
+    const close = goodStack.reverse().map(c => (c === '{' ? '}' : ']')).join('');
+    try { return JSON.parse(s.slice(start, lastGood + 1) + close); } catch { return null; }
+  }
+  function aiList(j) {
+    if (!j) return null;
+    if (Array.isArray(j)) return j;
+    for (const k of ['slides', 'deck', 'presentation', 'data', 'result']) {
+      const v = j[k];
+      if (Array.isArray(v)) return v;
+      if (v && typeof v === 'object') { const w = aiList(v); if (w) return w; }
+    }
+    return null;
+  }
   function parseAi(reply) {
-    let s = String(reply || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+    let s = String(reply || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
     const a = s.indexOf('{'), b = s.lastIndexOf('}');
     const a2 = s.indexOf('['), b2 = s.lastIndexOf(']');
     let j = null;
-    try { j = JSON.parse(s.slice(a, b + 1)); } catch { try { j = { slides: JSON.parse(s.slice(a2, b2 + 1)) }; } catch {} }
-    const list = j && (Array.isArray(j) ? j : j.slides);
+    try { j = JSON.parse(s.slice(a, b + 1)); } catch { try { j = JSON.parse(s.slice(a2, b2 + 1)); } catch {} }
+    if (!aiList(j)) j = repairJson(s);
+    let list = aiList(j);
     if (!Array.isArray(list) || !list.length) return null;
+    list = list.map(x => (x && typeof x === 'object' && !x.layout && (x.type || x.kind) ? { ...x, layout: x.type || x.kind } : x));
     const ok = Object.keys(LAYOUTS).filter(k => k !== 'blank');
     const str = (v) => (v == null ? '' : Array.isArray(v) ? v.join(' • ') : String(v)).trim();
     const cardOf = (c) => (c && typeof c === 'object' ? { label: str(c.label || c.kicker), title: str(c.title || c.heading), text: str(c.text || c.verses || c.body) } : { label: '', title: str(c), text: '' });
     return list.filter(x => x && typeof x === 'object').map(x => {
-      const layout = ok.includes(x.layout) ? x.layout : 'text';
+      const lname = String(x.layout || '').toLowerCase().trim();
+      const layout = ok.includes(lname) ? lname : ({ content: 'text', points: 'list', bullets: 'list', scripture: 'verse', bible: 'verse', divider: 'section', heading: 'section', boxes: 'cards', grid: 'cards', contrast: 'compare', versus: 'compare' }[lname] || 'text');
       const p = { layout, kicker: str(x.kicker), title: str(x.title || x.header), sub: str(x.sub), label: str(x.label), text: str(x.text || x.bigIdea), lead: str(x.lead), verses: str(x.verses), by: str(x.by) };
       if (!p.kicker && x.label && layout !== 'question') p.kicker = str(x.label);
       p.items = Array.isArray(x.items) ? x.items.map(str).filter(Boolean) : Array.isArray(x.points) ? x.points.map(str).filter(Boolean) : [];
