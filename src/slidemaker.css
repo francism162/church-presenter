@@ -1,0 +1,64 @@
+/* Slide Maker (PPT tab → Make new slides) */
+.makerow .btn { flex: 1; }
+.smfull { position: fixed; inset: 0; z-index: 40; background: #121418; display: flex; flex-direction: column; }
+.smtop { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: #0d0f12; border-bottom: 1px solid #262a31; flex-wrap: wrap; }
+.smtitle { width: 230px; min-width: 120px; flex: 0 1 230px; font-size: 15px; font-weight: 600; }
+.smlab { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #aab; }
+.smlab input[type=number] { width: 64px; }
+.smbody { flex: 1; min-height: 0; display: grid; grid-template-columns: 230px 1fr 330px; }
+.smleft { border-right: 1px solid #262a31; background: #171a1f; display: flex; flex-direction: column; gap: 8px; padding: 10px; min-height: 0; position: relative; }
+.smthumbs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+.smthumb { position: relative; border: 2px solid #2a2e36; border-radius: 6px; cursor: pointer; background: #000; flex: none; }
+.smthumb .n { position: absolute; left: -2px; top: -2px; z-index: 2; background: #22262d; color: #9ab; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px 0 6px 0; }
+.smthumb .tpv { position: relative; width: 100%; aspect-ratio: 16/9; overflow: hidden; border-radius: 4px; }
+.smthumb .tpv .stage { position: absolute; left: 0; top: 0; }
+.smthumb.sel { border-color: #2f6fde; box-shadow: 0 0 0 2px rgba(47,111,222,.35); }
+.smthumb.over { border-color: #c0392b; }
+.smthumb.over::after { content: '⚠ too much text'; position: absolute; right: 4px; bottom: 4px; background: #c0392b; color: #fff; font-size: 10px; padding: 1px 5px; border-radius: 4px; }
+.smthumb.dropbefore { box-shadow: 0 -4px 0 #2f6fde; }
+.smover { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.smover .warn { color: #f39c12; flex: 1; }
+.smmenu { position: absolute; top: 46px; left: 10px; z-index: 5; background: #1d2026; border: 1px solid #353a43; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; min-width: 200px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+.smmenu button { background: none; border: 0; text-align: left; padding: 8px 10px; border-radius: 5px; cursor: pointer; }
+.smmenu button:hover { background: #2f6fde; }
+.smcenter { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 8px 12px; gap: 8px; }
+.sminsert { flex: none; }
+.smwarn { background: #5b1f1f; border: 1px solid #a33; padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+.smcanvaswrap { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #0b0c0f; border-radius: 8px; }
+.smstage { position: absolute; left: 0; top: 0; box-shadow: 0 0 0 1px #353a43, 0 10px 40px rgba(0,0,0,.6); }
+.smnotes { flex: none; height: 64px; resize: vertical; font-size: 13px; }
+.smels { position: absolute; inset: 0; z-index: 3; }
+.smels .del { cursor: move; }
+.smels .del.typing { cursor: text; }
+.smels .del.typing .dtxt { outline: none; cursor: text; }
+.smels .del-text:hover:not(.typing) { outline: var(--bw, 2px) dashed rgba(255,255,255,.35); }
+.smels .del.over { outline: calc(var(--bw, 2px) * 2) dashed #e74c3c !important; }
+.smsel { position: absolute; pointer-events: none; outline: calc(var(--bw, 2px) * 1.5) solid #2f8dff; }
+.smsel.editing { outline-style: dashed; outline-color: #6fdc8c; }
+.smh { position: absolute; width: var(--hs, 24px); height: var(--hs, 24px); background: #fff; border: calc(var(--bw, 2px)) solid #2f8dff; border-radius: 3px; pointer-events: auto; transform: translate(-50%, -50%); }
+.smh.h-nw { left: 0; top: 0; cursor: nwse-resize; } .smh.h-n { left: 50%; top: 0; cursor: ns-resize; } .smh.h-ne { left: 100%; top: 0; cursor: nesw-resize; }
+.smh.h-e { left: 100%; top: 50%; cursor: ew-resize; } .smh.h-se { left: 100%; top: 100%; cursor: nwse-resize; } .smh.h-s { left: 50%; top: 100%; cursor: ns-resize; }
+.smh.h-sw { left: 0; top: 100%; cursor: nesw-resize; } .smh.h-w { left: 0; top: 50%; cursor: ew-resize; }
+.smguide { position: absolute; background: #ff3db8; pointer-events: none; }
+.smguide.v { top: 0; bottom: 0; width: var(--bw, 2px); } .smguide.h { left: 0; right: 0; height: var(--bw, 2px); }
+.smright { border-left: 1px solid #262a31; background: #171a1f; padding: 10px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.smright h4 { margin: 8px 0 2px; color: #9ab; font-size: 13px; }
+.smright label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #aab; }
+.smright label.check { flex-direction: row; align-items: center; gap: 6px; }
+.smright .row label { flex: 1; }
+.smright input[type=color] { width: 44px; height: 28px; padding: 1px; }
+.smright .btn.on, .smfmt .btn.on { background: #2f6fde; border-color: #2f6fde; }
+.smfmt .sep { width: 8px; }
+.smsw { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.smsw span { width: 24px; height: 24px; border-radius: 5px; cursor: pointer; border: 1px solid #555; }
+.smsw span:hover { transform: scale(1.12); }
+.smbgtiles { grid-template-columns: repeat(3, 1fr); max-height: 300px; }
+.smpanel { position: absolute; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 10; }
+.smsermon textarea { height: 46vh; font-family: inherit; font-size: 14px; }
+.smsermon .row > label { flex: 1; }
+.smmsg { min-height: 18px; color: #ffd479; }
+.smtop .btn { padding: 5px 9px; font-size: 13px; }
+.smtop #smSermonBtn, .smtop #smPresent { padding: 6px 12px; }
+.smfmt .btn.small { padding: 4px 8px; }
+.card .tpv.fit { flex: none; }
+.card .lab > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

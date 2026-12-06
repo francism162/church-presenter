@@ -3,6 +3,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; script-src 'self' file:; worker-src 'self' file: blob:; style-src 'self' 'unsafe-inline'; img-src * file: data: blob:">
 <link rel="stylesheet" href="render.css">
 <link rel="stylesheet" href="operator.css">
+<link rel="stylesheet" href="slidemaker.css">
 </head>
 <body>
 <header>
@@ -88,6 +89,10 @@
         <button id="libFolder" class="btn small" title="New folder (inside the selected folder)">+ Folder</button>
         <button id="libRename" class="btn small">Rename</button>
         <button id="libRemove" class="btn small" title="Remove from this list (the file stays on your computer)">Remove</button>
+      </div>
+      <div class="row makerow">
+        <button id="smNew" class="btn small primary" title="Make new slides here in Praisenter">✚ Make new slides</button>
+        <button id="smFromSermon" class="btn small" title="Paste the whole sermon and Praisenter makes the slides">📝 Sermon → slides</button>
       </div>
       <div id="dropZone" class="drop slim">drag PowerPoint / PDF files here, or onto a folder</div>
       <ul id="mediaList" class="list tree"></ul>
@@ -287,9 +292,92 @@
   <div id="slotThemeEd"></div>
 </div></div>
 
+
+<!-- Slide Maker -->
+<div id="smModal" class="smfull hidden">
+  <div class="smtop">
+    <input id="smTitle" class="smtitle" placeholder="Name of these slides (e.g. the sermon title)">
+    <button id="smSermonBtn" class="btn primary" title="Paste the whole sermon and let Praisenter make the slides">📝 Paste sermon → slides</button>
+    <label class="smlab">Design <select id="smDesign"></select></label>
+    <label class="smlab" title="No text on these slides will be smaller than this. Text that does not fit goes onto a new slide.">Smallest text <input id="smMin" type="number" min="0" max="200" step="2" placeholder="none"> px</label>
+    <span class="grow"></span>
+    <span id="smStatus" class="hint"></span>
+    <button id="smUndo" class="btn small" title="Undo (Ctrl+Z)">↶ Undo</button>
+    <button id="smRedo" class="btn small" title="Redo (Ctrl+Y)">↷ Redo</button>
+    <button id="smSave" class="btn small" title="Save (Ctrl+S)">💾 Save</button>
+    <button id="smSaveAs" class="btn small" title="Save a copy with another name">Save as…</button>
+    <button id="smPptx" class="btn small" title="Make a PowerPoint (.pptx) file of these slides">⬇ Save as PowerPoint</button>
+    <button id="smPresent" class="btn primary" title="Show these slides on the projector, starting with this one">▶ Present</button>
+    <button id="smClose" class="btn small">✕ Close</button>
+  </div>
+  <div class="smbody">
+    <div class="smleft">
+      <div class="row">
+        <button id="smAddSlide" class="btn small primary">+ New slide ▾</button>
+        <button id="smDupSlide" class="btn small" title="Duplicate this slide (Ctrl+D)">⧉</button>
+        <button id="smDelSlide" class="btn small" title="Delete this slide">🗑</button>
+      </div>
+      <div id="smLayoutMenu" class="smmenu hidden"></div>
+      <div id="smThumbs" class="smthumbs"></div>
+      <div class="smover"><span id="smOverCount" class="warn"></span> <button id="smFixAll" class="btn small" title="Move text that is too long onto new slides">✂ Fix all</button></div>
+    </div>
+    <div class="smcenter">
+      <div class="row sminsert">
+        <span class="hint">Add:</span>
+        <button id="smInsText" class="btn small">𝐓 Text</button>
+        <button id="smInsRect" class="btn small">▭ Box</button>
+        <button id="smInsCircle" class="btn small">◯ Circle</button>
+        <button id="smInsLine" class="btn small">━ Line</button>
+        <button id="smInsPic" class="btn small">🖼 Picture</button>
+        <button id="smInsVerse" class="btn small">📖 Bible verse</button>
+        <span class="grow"></span>
+        <button id="smSplit" class="btn small" title="Cut this slide into two slides at a sentence">✂ Split slide in two</button>
+      </div>
+      <div id="smWarn" class="smwarn hidden">⚠ The text in the red box is too long to fit at your smallest text size. Make the box bigger, use fewer words, or click <b>✂ Split slide in two</b>.</div>
+      <div id="smCanvasWrap" class="smcanvaswrap"><div id="smStage" class="stage smstage"></div></div>
+      <textarea id="smNotes" class="smnotes" placeholder="Notes for the preacher (not shown on the projector; kept in the PowerPoint file too)"></textarea>
+    </div>
+    <div class="smright" id="smProps"></div>
+  </div>
+
+  <div id="smSermonPanel" class="smpanel hidden"><div class="dialog wide smsermon">
+    <h3>📝 Paste your sermon → slides</h3>
+    <p class="hint">Paste the whole sermon below. Praisenter keeps sentences whole, gives each main point its own slide, turns lists into bullet slides and Bible references (like <b>John 3:16</b>) into verse slides. Tips: put the title on the first line, start main points with <b>Point 1:</b>, <b>I.</b> or a short heading line, and put each Bible reference on its own line.</p>
+    <textarea id="smSermonText" spellcheck="false" placeholder="Sermon Title&#10;Pastor's name&#10;Text: John 3:16&#10;&#10;Point 1: God loves the world&#10;Write or paste your sermon here…"></textarea>
+    <div class="row">
+      <label>Text on each slide
+        <select id="smWords"><option value="fewer">Less text, bigger letters</option><option value="normal" selected>Normal</option><option value="more">More text</option></select></label>
+      <label>Design<select id="smSDesign"></select></label>
+      <label>Put the slides
+        <span class="row"><label class="check"><input type="radio" name="smWhere" value="replace"> instead of the current slides</label><label class="check"><input type="radio" name="smWhere" value="after"> after the current slide</label></span></label>
+    </div>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="smFillVerses" checked> Fill in Bible verses from <b id="smSBible"></b> when only the reference is written</label>
+      <label class="check" title="Only for the AI button"><input type="checkbox" id="smShorten"> Let the AI shorten long paragraphs (uses your own words)</label>
+    </div>
+    <p id="smSMsg" class="hint smmsg"></p>
+    <div class="row end">
+      <button id="smSChat" class="btn small" title="The AI uses the same free key as the Chat tab">⚙ AI settings</button>
+      <span class="grow"></span>
+      <button id="smSCancel" class="btn">Cancel</button>
+      <button id="smSAI" class="btn" title="Uses the free AI from the Chat tab to plan the slides (needs internet)">✨ Make slides with AI</button>
+      <button id="smSMake" class="btn primary" title="Works without internet">Make slides</button>
+    </div>
+  </div></div>
+
+  <div id="smVersePanel" class="smpanel hidden"><div class="dialog" style="width:520px">
+    <h3>📖 Add a Bible verse</h3>
+    <p class="hint">Type a reference. The words come from <b id="smVerseBible"></b> (change it in the Book tab). Long passages are spread over several slides.</p>
+    <input id="smVerseRef" class="search big" placeholder="e.g. John 3:16-18 or Psalm 23">
+    <div class="row end"><span class="grow"></span><button id="smVerseCancel" class="btn">Cancel</button><button id="smVerseAdd" class="btn primary">Add verse slide</button></div>
+  </div></div>
+</div>
+
 <script src="books.js"></script>
 <script src="songmodel.js"></script>
 <script src="backgrounds.js"></script>
 <script src="render.js"></script>
+<script src="sermon.js"></script>
+<script src="slidemaker.js"></script>
 <script src="operator.js"></script>
 </body></html>

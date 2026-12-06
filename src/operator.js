@@ -124,7 +124,8 @@ function showItem(item) {
   S.current = item;
   $('#itemTitle').textContent = item.title;
   $('#itemSub').textContent = item.sub || '';
-  $('#itemEdit').classList.toggle('hidden', item.kind !== 'song');
+  $('#itemEdit').classList.toggle('hidden', item.kind !== 'song' && item.kind !== 'deck');
+  $('#itemEdit').textContent = item.kind === 'deck' ? '✎ Edit slides' : '✎ Edit song';
   $('#itemAdd').classList.toggle('hidden', !item.source);
   const box = $('#slides'); box.innerHTML = '';
   $('#modeSwitch').classList.toggle('hidden', item.kind !== 'song');
@@ -139,7 +140,7 @@ function showItem(item) {
     c.appendChild(lab);
     if (sl.type === 'image') {
       const img = document.createElement('img'); img.loading = 'lazy'; img.src = SlideRender.fileUrl(sl.src); c.appendChild(img);
-    } else if (sl.kind === 'card') {
+    } else if (sl.kind === 'card' || sl.type === 'design') {
       const pv = document.createElement('div'); pv.className = 'tpv fit';
       const st = document.createElement('div'); st.className = 'stage'; pv.appendChild(st); c.appendChild(pv);
       requestAnimationFrame(() => { st.style.transform = `scale(${pv.clientWidth / 1920})`; SlideRender.render(st, { mode: 'normal', slide: sl, theme: item.theme, static: true }); });
@@ -655,6 +656,7 @@ async function renderPdf(pdfPath, cacheDir, onProgress) {
 }
 async function openMedia(file) {
   const name = file.split(/[\\/]/).pop();
+  if (/\.sermon$/i.test(file)) return openDeck(file);
   toast('Opening ' + name + '…');
   try {
     let r = await bridge.invoke('media:open', file);
@@ -674,6 +676,22 @@ async function openMedia(file) {
     if (r.warning) toast(r.warning, true); else toast(`${name}: ${slides.length} slides ready`);
     return item;
   } catch (e) { toast('Could not open ' + name + ': ' + (e.message || e).replace(/^Error invoking remote method[^:]*: (Error: )?/, ''), true); }
+}
+// Slides made in Praisenter (.sermon files)
+async function openDeck(file) {
+  const name = file.split(/[\\/]/).pop();
+  try {
+    const d = await bridge.invoke('sermon:read', file);
+    const item = SM.deckItem(d, file);
+    const ex = S.media.findIndex(m => m.path === file);
+    if (ex >= 0) S.media[ex] = item; else S.media.push(item);
+    const node = libAddFile(file, (libFindPath(file) || {}).title || d.title || name.replace(/\.sermon$/i, ''));
+    S.selectedPPT = node; S.libSel = node.id;
+    renderMediaList();
+    $$('.tabs button').find(b => b.dataset.tab === 'media').click();
+    showItem(item);
+    return item;
+  } catch (e) { toast('Could not open ' + name + ': ' + String(e.message || e).replace(/^Error invoking remote method[^:]*: (Error: )?/, ''), true); }
 }
 // ---------------------------------------------------------------- PPT library (folders inside folders)
 let libN = Date.now();
@@ -747,7 +765,7 @@ function renderMediaList() {
       if (n.type === 'folder') li.innerHTML = `<span class="tw">${n.open ? '▾' : '▸'}</span><span class="ic">📁</span><span class="t">${esc(n.name)}</span><span class="s">${n.children.length}</span>`;
       else {
         const open = S.media.find(m => m.path === n.path);
-        li.innerHTML = `<span class="tw"></span><span class="ic">${/\.pdf$/i.test(n.path) ? '📄' : /\.(png|jpe?g|gif|bmp|webp)$/i.test(n.path) ? '🖼' : '📊'}</span><span class="t" title="${esc(n.path)}">${esc(n.title)}</span><span class="s">${open ? open.slides.length + ' slides' : ''}</span>`;
+        li.innerHTML = `<span class="tw"></span><span class="ic">${/\.sermon$/i.test(n.path) ? '✏️' : /\.pdf$/i.test(n.path) ? '📄' : /\.(png|jpe?g|gif|bmp|webp)$/i.test(n.path) ? '🖼' : '📊'}</span><span class="t" title="${esc(n.path)}">${esc(n.title)}</span><span class="s">${open ? open.slides.length + ' slides' : ''}</span>`;
       }
       li.onclick = (e) => {
         const wasSel = S.libSel === n.id;
@@ -1677,7 +1695,7 @@ async function init() {
     await bridge.invoke('songs:delete', editingSong.id);
     $('#songModal').classList.add('hidden'); await loadSongs(); toast('Song deleted');
   };
-  $('#itemEdit').onclick = () => S.current && S.current.song && openSongEditor(S.songs.find(s => s.id === S.current.song.id) || S.current.song);
+  $('#itemEdit').onclick = () => S.current && S.current.kind === 'deck' ? (S.current.path ? SM.openFile(S.current.path) : SM.open(S.current.deck)) : S.current && S.current.song && openSongEditor(S.songs.find(s => s.id === S.current.song.id) || S.current.song);
   $('#itemAdd').onclick = () => S.current && S.current.source && addToService(S.current.source);
 
   // Bible
@@ -1699,6 +1717,9 @@ async function init() {
   // Media
   $('#mediaOpen').onclick = async () => { for (const f of await bridge.invoke('media:pick')) await openMedia(f); };
   $('#libFolder').onclick = libNewFolder;
+  SM.bind();
+  $('#smNew').onclick = () => SM.open(null);
+  $('#smFromSermon').onclick = () => SM.openSermon();
   $('#libRename').onclick = libRename;
   $('#libRemove').onclick = libRemove;
   try { S.library = (await bridge.invoke('library:get')) || { items: [] }; } catch { S.library = { items: [] }; }
@@ -1725,6 +1746,7 @@ async function init() {
 
   // Keys
   document.addEventListener('keydown', e => {
+    if (SM.isOpen()) return;    // the Slide Maker has its own keys
     const openModals = $$('.modal').filter(m => !m.classList.contains('hidden'));
     if (openModals.length) { if (e.key === 'Escape') openModals.forEach(m => m.classList.add('hidden')); return; }
     const tag = (e.target.tagName || '').toLowerCase();

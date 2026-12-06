@@ -129,6 +129,41 @@ Popular modern versions such as NIV, NKJV, ESV, MBBTAG (Magandang Balita) and AS
 - The first time you open a file it takes a few seconds to prepare. After that, it opens instantly.
 - PDFs and pictures (JPG or PNG) work without any extra software.
 
+## 7b. Make your own slides (Slide Maker)
+
+In the **PPT** tab, click **✚ Make new slides** to build slides right inside Praisenter, or **📝 Sermon → slides** to start from your sermon text.
+
+**Paste your sermon → slides**
+1. Paste the whole sermon into the big box.
+2. Pick how much text goes on each slide (**Less text, bigger letters** is best for big rooms) and a design.
+3. Click **Make slides** (works without internet), or **✨ Make slides with AI** (uses the free AI key from Settings → Chatbot).
+4. Check the slides and change anything you like.
+
+It never cuts a sentence in half just because a slide is full. Tips for the best result:
+- First line: the sermon title. The next short lines (preacher, date, Bible text) go under the title.
+- Start main points with **Point 1:**, **I.** or a short heading line. Each point gets its own big heading slide.
+- Lines starting with **-**, **•** or **1.** become bullet slides (at most 4 points each).
+- A Bible reference on its own line (for example `John 3:16` or `Text: Romans 8:28-30`) becomes verse slides, with the words filled in from your Bible version (Book tab). If you wrote the verse words yourself, they are used as written.
+- A quote like `"Faith is ..." — Spurgeon` becomes a quote slide.
+
+**Editing**
+- **+ New slide** adds a slide with a ready-made layout (title, heading + text, points, Bible verse, quote, blank).
+- **Add:** Text, Box, Circle, Line, Picture or Bible verse.
+- Click something to select it, drag to move (it snaps to the centre and to other items; hold **Alt** to stop snapping), drag the corners to resize. **Double-click text to type.** Select words while typing to make only those bold or coloured.
+- The right side changes the selected item: font, size, colours, bullets, alignment, a box behind the text, round corners, see-through, front/back.
+- With nothing selected, the right side changes the **slide background** (all the moving backgrounds work too, or your own picture).
+- **Design** changes the look of every slide at once. **Undo / Redo** (Ctrl+Z / Ctrl+Y), **Ctrl+D** duplicates, **Delete** removes.
+- Drag slides in the left list to change their order.
+
+**Smallest text size**
+Type a number in **Smallest text** (for example 48). No text on these slides gets smaller than that. Text that no longer fits moves onto a new slide by itself, and boxes that are too small are marked in red. **✂ Split slide in two** cuts the current slide at a sentence.
+
+**Saving and showing**
+- **💾 Save** keeps the slides in `Documents\Praisenter\Sermons` and adds them to the PPT list. After the first save, every change is saved by itself.
+- **⬇ Save as PowerPoint** makes a `.pptx` you can open in PowerPoint. Text, boxes and pictures stay editable; the background becomes a picture (moving backgrounds become still).
+- **▶ Present** shows the slides on the projector, starting with the slide you are on. Use them in the service like any PPT (PR button, **+ Add to service**). **✎ Edit slides** opens them again.
+- Notes under the slide are for the preacher only and go into the PowerPoint file too.
+
 ## 8. Plan the service ahead
 
 Click **+ Add to service** on any song, Bible passage or presentation, or double-click a song. The **Service** tab keeps the order. Use ▲ ▼ to reorder, then **Save…** to save it for Sunday and **Open…** to load it again.
