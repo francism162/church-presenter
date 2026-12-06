@@ -131,6 +131,7 @@ function showItem(item) {
   $('#modeSwitch').classList.toggle('hidden', item.kind !== 'song');
   $$('#modeSwitch button').forEach(b => b.classList.toggle('on', b.dataset.m === (S.settings.slideMode || 'order')));
   box.classList.toggle('grouped', item.kind === 'song');
+  box.classList.toggle('ppt3', ['deck', 'media', 'images'].includes(item.kind));
   if (item.kind === 'song') { renderSongGroups(item, box); pushOutput(); return; }
   if (!item.slides.length) box.innerHTML = '<p class="hint">Nothing to show.</p>';
   item.slides.forEach((sl, i) => {

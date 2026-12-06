@@ -243,3 +243,9 @@ section { min-height: 0; overflow: hidden; display: flex; flex-direction: column
 .dcard .dsrc { font-size: 11px; color: #778; }
 .dmore { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .aibtn { align-self: flex-start; }
+/* v1.12: PPT slides always whole (16:9, never cut), three in a row */
+.card .tpv.fit { flex: none; aspect-ratio: auto; height: 0; padding-top: 56.25%; }
+.card > img { flex: none; }
+.slides.ppt3 { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 10px; }
+.slides.ppt3 .card { min-height: 0; }
+.slides:not(.grouped) { grid-auto-rows: max-content; }
