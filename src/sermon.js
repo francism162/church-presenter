@@ -17,33 +17,107 @@
     { ...LIGHT, id: 'teal', name: 'Slate & Teal (light)', page: '#f3f6f8', band: '#22313f', accent: '#3aa6a0', accentInk: '#1f7d78', bar: '#3aa6a0', soft: '#e0f0ef', cardLine: '#cfdde3' },
     { ...LIGHT, id: 'plum', name: 'Plum & Gold (light)', band: '#3b2346', accent: '#d4a45a', accentInk: '#6b3d7d', bar: '#6b3d7d', soft: '#efe6f2' },
     { ...LIGHT, id: 'blue', name: 'Clean Blue (light)', page: '#f5f7fb', band: '#1d4fa3', accent: '#f2b33d', accentInk: '#1d4fa3', bar: '#1d4fa3', soft: '#e6eefb', cardLine: '#cdd9ee', title: 'Segoe UI Semibold', body: 'Segoe UI' },
+    { ...LIGHT, id: 'blush', name: 'Soft Pink & Rose (light)', page: '#fffafb', band: '#b85c7e', accent: '#f4bfd0', accentInk: '#ad4870', bar: '#e48fab', soft: '#fdebf1', cardLine: '#f3d4de', ink: '#3b2a33', cardDarkBody: '#fde9f0', bandSub: '#f9dde7' },
+    { ...LIGHT, id: 'blush-soft', name: 'Soft Pink, airy (white, no bands)', style: 'minimal', lightCards: true, page: '#ffffff', band: '#c46b8c', accent: '#e9a2b8', accentInk: '#ad4870', bar: '#eeb3c5', soft: '#fdeef3', cardLine: '#f5d6e0', ink: '#3b2a33', cardDarkBody: '#3b2a33', bandSub: '#ad4870' },
+    { ...LIGHT, id: 'clean', name: 'Clean White, airy (no bands)', style: 'minimal', lightCards: true, page: '#ffffff', band: '#2b2f3a', accent: '#d9a441', accentInk: '#8a6420', bar: '#e2b765', soft: '#f7f1e6', cardLine: '#eadfca', ink: '#22252d', title: 'Segoe UI Semibold', body: 'Segoe UI' },
+    { ...LIGHT, id: 'sage', name: 'Sage Side Panel (light)', style: 'side', page: '#f7f8f3', band: '#5f7a63', accent: '#ecd29c', accentInk: '#4b6a50', bar: '#8aa58e', soft: '#e7eee4', cardLine: '#d5dfd1', ink: '#263027', title: 'Constantia', body: 'Calibri' },
+    { ...LIGHT, id: 'sunrise', name: 'Warm Sunrise, centred (light)', style: 'centered', page: '#fffaf3', band: '#c8643b', accent: '#f2c27b', accentInk: '#b0532d', bar: '#e89a62', soft: '#fdeedd', cardLine: '#f1dcc4', ink: '#33261f', title: 'Georgia', body: 'Candara' },
     { id: 'midnight', name: 'Midnight Gold (dark)', bg: { background: 'midnight' }, page: '#0b1a33', band: 'rgba(0,0,0,0.45)', bandText: '#ffffff', accent: '#ffd479', accentInk: '#ffd479', bar: '#ffd479', ink: '#ffffff', card: 'rgba(255,255,255,0.08)', cardLine: 'rgba(255,255,255,0.18)', soft: 'rgba(255,212,121,0.14)', cardDarkBody: '#e6e6e6', bandSub: '#d8d8d8', title: 'Georgia', body: 'Segoe UI', shadow: true, cardShadow: false },
     { id: 'aurora', name: 'Aurora Blue (dark, moving)', bg: { background: 'aurora-blue', bgDim: 0.3 }, page: '#050b1f', band: 'rgba(0,0,0,0.45)', bandText: '#ffffff', accent: '#8fd8ff', accentInk: '#8fd8ff', bar: '#8fd8ff', ink: '#ffffff', card: 'rgba(0,0,0,0.35)', cardLine: 'rgba(255,255,255,0.18)', soft: 'rgba(143,216,255,0.14)', cardDarkBody: '#e6e6e6', bandSub: '#d8d8d8', title: 'Segoe UI Semibold', body: 'Segoe UI', shadow: true, cardShadow: false },
     { id: 'royal', name: 'Royal Purple (dark)', bg: { background: 'royal' }, page: '#2e1350', band: 'rgba(0,0,0,0.4)', bandText: '#ffffff', accent: '#e4c6ff', accentInk: '#e4c6ff', bar: '#e4c6ff', ink: '#ffffff', card: 'rgba(255,255,255,0.08)', cardLine: 'rgba(255,255,255,0.18)', soft: 'rgba(228,198,255,0.14)', cardDarkBody: '#e6e6e6', bandSub: '#d8d8d8', title: 'Georgia', body: 'Segoe UI', shadow: true, cardShadow: false },
   ];
   // decks made with version 1.9 used these names
   const OLD = { cross: 'midnight', sunset: 'crimson', charcoal: 'midnight', white: 'blue', parchment: 'navy' };
-  const designById = (id) => DESIGNS.find(d => d.id === (OLD[id] || id)) || DESIGNS[0];
+  const designById = (id) => (id && typeof id === 'object' ? id : DESIGNS.find(d => d.id === (OLD[id] || id))) || DESIGNS[0];
+  // a design the AI made from the user's wishes (kept in the deck file so it opens the same next time)
+  function addDesign(d) { if (!d || !d.id) return; const i = DESIGNS.findIndex(x => x.id === d.id); if (i >= 0) DESIGNS[i] = d; else DESIGNS.push(d); }
+  const STYLES = ['band', 'minimal', 'centered', 'side'];
+  // fonts every Windows PC has
+  const FONTS = ['Georgia', 'Calibri', 'Cambria', 'Candara', 'Constantia', 'Corbel', 'Segoe UI', 'Segoe UI Semibold', 'Segoe UI Light', 'Palatino Linotype', 'Book Antiqua', 'Garamond', 'Trebuchet MS', 'Verdana', 'Arial', 'Tahoma', 'Century Gothic', 'Times New Roman'];
+  function hexOf(v) {
+    let m = String(v || '').trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i); if (!m) return null;
+    let h = m[1]; if (h.length === 3) h = h.split('').map(c => c + c).join('');
+    return '#' + h.toLowerCase();
+  }
+  function lum(hex) { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  function mix(a, b, t) { const p = (h, i) => parseInt(h.slice(i, i + 2), 16); return '#' + [1, 3, 5].map(i => Math.round(p(a, i) * (1 - t) + p(b, i) * t).toString(16).padStart(2, '0')).join(''); }
+  // darken (or lighten) a colour until it reads well on a background
+  function readable(c, bg, need) { let x = c; for (let k = 0; k < 12 && contrast(x, bg) < need; k++) x = mix(x, lum(bg) > 0.4 ? '#000000' : '#ffffff', 0.18); return x; }
+  function fontOf(f, dflt) { const n = String(f || '').trim().toLowerCase(); return FONTS.find(x => x.toLowerCase() === n) || FONTS.find(x => n && x.toLowerCase().startsWith(n)) || dflt; }
+  // The quick way (and the AI when it gives no colours) picks a ready design from words in the wishes
+  function guessDesign(text, dflt) {
+    const t = String(text || '').toLowerCase();
+    const airy = /minimal|airy|white space|whitespace|simple|clean|no band|soft/.test(t);
+    if (/pink|rose|blush|peach/.test(t)) return airy ? 'blush-soft' : 'blush';
+    if (/purple|plum|violet|lavender/.test(t)) return /dark/.test(t) ? 'royal' : 'plum';
+    if (/sage|olive|green|forest/.test(t)) return /side/.test(t) || /sage/.test(t) ? 'sage' : 'forest';
+    if (/crimson|maroon|red|burgundy/.test(t)) return 'crimson';
+    if (/orange|sunrise|sunset|warm/.test(t) && !/navy/.test(t)) return 'sunrise';
+    if (/teal|turquoise|slate/.test(t)) return 'teal';
+    if (/navy/.test(t)) return 'navy';
+    if (/blue/.test(t)) return /dark/.test(t) ? 'aurora' : 'blue';
+    if (/dark|black|night/.test(t)) return 'midnight';
+    if (airy || /white/.test(t)) return 'clean';
+    return dflt || 'navy';
+  }
+  // Turn the AI's colour ideas into a safe, readable design
+  function makeDesign(a, baseId) {
+    const B = designById(baseId);
+    if (!a || typeof a !== 'object') return null;
+    const g = (k, d) => hexOf(a[k]) || d;
+    const page = g('page', g('background', B.page && B.page.startsWith('#') ? B.page : '#ffffff'));
+    const light = lum(page) > 0.4;
+    const ink = readable(g('ink', g('text', light ? '#22252d' : '#ffffff')), page, 7);
+    let card = g('card', light ? '#ffffff' : mix(page, '#ffffff', 0.08));
+    if (contrast(ink, card) < 6) card = light ? '#ffffff' : mix(page, '#000000', 0.3);
+    const band = g('band', g('main', g('primary', B.band && B.band.startsWith('#') ? B.band : '#2b2f3a')));
+    const bandText = contrast('#ffffff', band) >= 3.2 ? '#ffffff' : readable(ink, band, 5);
+    const accent = g('accent', B.accent && B.accent.startsWith('#') ? B.accent : '#d9a441');
+    const accentInk = readable(g('accentInk', g('accentText', accent)), card, 3.6);
+    const style = STYLES.includes(String(a.style || '').toLowerCase()) ? String(a.style).toLowerCase() : (B.style || 'band');
+    const lightCards = a.lightCards != null ? !!a.lightCards : style !== 'band' || !!B.lightCards;
+    const soft = g('soft', mix(accent, light ? '#ffffff' : page, 0.82));
+    const name = String(a.name || 'Your design').replace(/[<>]/g, '').slice(0, 40);
+    let hsh = 0; for (const ch of JSON.stringify([page, band, accent, ink, style, a.title, a.body, name])) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;
+    return {
+      id: 'ai-' + hsh.toString(36), custom: true, name: '✨ ' + name, style, lightCards, page, band, bandText, accent, accentInk,
+      bar: g('bar', accent), ink, card, cardLine: mix(card, accentInk, 0.22), soft,
+      cardDarkBody: lightCards ? ink : (bandText === '#ffffff' ? '#f3eef0' : ink), bandSub: bandText === '#ffffff' ? mix(band, '#ffffff', 0.8) : accentInk,
+      title: fontOf(a.titleFont || a.title, B.title || 'Georgia'), body: fontOf(a.bodyFont || a.body, B.body || 'Calibri'),
+      shadow: !light, cardShadow: light && a.shadows !== false,
+    };
+  }
 
   // Styles each role gets from a design
   function roleStyle(role, D) {
     const tx = { shadow: !!D.shadow };
+    // accent words on the band must still be readable (soft colours can be too pale)
+    const hex = (c) => /^#[0-9a-f]{6}$/i.test(c || '');
+    const onBand = hex(D.accent) && hex(D.band) && contrast(D.accent, D.band) < 2.2 ? (D.bandText || '#ffffff') : D.accent;
     switch (role) {
       // shapes
       case 'band': return { fill: D.band, stroke: '', strokeW: 0 };
       case 'bandline': case 'line': return { fill: D.accent };
       case 'card': return { fill: D.card, stroke: D.cardLine, strokeW: 2, shadow: !!D.cardShadow };
-      case 'cardDark': return { fill: D.band, stroke: '', strokeW: 0, shadow: !!D.cardShadow };
+      case 'cardDark': return D.lightCards ? { fill: D.soft, stroke: D.cardLine, strokeW: 2, shadow: false } : { fill: D.band, stroke: '', strokeW: 0, shadow: !!D.cardShadow };
+      case 'blob': return { fill: D.soft, stroke: '', strokeW: 0, shadow: false };
+      case 'ring': return { fill: 'rgba(0,0,0,0)', stroke: D.accent, strokeW: 6, shadow: false };
       case 'bar': return { fill: D.bar || D.accent };
       case 'soft': return { fill: D.soft, stroke: D.accent, strokeW: 2, shadow: false };
       // text on the band or on dark boxes
-      case 'kicker': return { ...tx, font: D.body, color: D.accent, bold: true };
+      case 'kicker': return { ...tx, font: D.body, color: onBand, bold: true };
       case 'btitle': return { ...tx, font: D.title, color: D.bandText, bold: true };
       case 'bandsub': return { ...tx, font: D.body, color: D.bandSub, bold: false, italic: true };
-      case 'clabel': return { ...tx, font: D.body, color: D.accent, bold: true };
-      case 'ctitle': return { ...tx, font: D.title, color: D.bandText, bold: true };
-      case 'cbody': return { ...tx, font: D.body, color: D.cardDarkBody, bold: false };
-      case 'numtxt': return { ...tx, font: D.title, color: D.accent, bold: true };
+      case 'clabel': return { ...tx, font: D.body, color: D.lightCards ? D.accentInk : onBand, bold: true };
+      case 'ctitle': return { ...tx, font: D.title, color: D.lightCards ? D.ink : D.bandText, bold: true };
+      case 'cbody': return { ...tx, font: D.body, color: D.lightCards ? D.ink : D.cardDarkBody, bold: false };
+      case 'numtxt': return { ...tx, font: D.title, color: D.lightCards ? D.accentInk : onBand, bold: true };
+      // title words straight on the page (designs without a title band)
+      case 'pkicker': return { ...tx, font: D.body, color: D.accentInk, bold: true };
+      case 'ptitle': return { ...tx, font: D.title, color: D.ink, bold: true };
+      case 'psub': return { ...tx, font: D.body, color: D.accentInk, bold: false, italic: true };
+      case 'ihuge': return { ...tx, font: D.title, color: D.accentInk, bold: true };
       // text on the page and on light boxes
       case 'ink': return { ...tx, font: D.body, color: D.ink, bold: false, bulletColor: D.accentInk };
       case 'inkQuote': return { ...tx, font: 'Georgia', color: D.ink, bold: false, italic: true };
@@ -95,20 +169,69 @@
       R('bandline', 0, 200, 1920, 8),
       ...(k ? [T('kicker', 120, 26, 1680, 56, lines(up(k)), { size: 40, valign: 'bottom', lh: 1.1 })] : []),
       T('btitle', 120, k ? 84 : 30, 1680, k ? 104 : 150, lines(p.title || ''), { size: 72, lh: 1.05 }),
+    ].map(e => ({ ...e, hdr: true }));
+  }
+  // the same heading for the other looks
+  function headerFor(st, p) {
+    const k = p.kicker || p.label || '', c = st === 'centered';
+    if (st === 'side') return [
+      R('band', 0, 0, 600, 1080), R('bandline', 600, 0, 10, 1080),
+      ...(k ? [T('kicker', 70, 250, 460, 110, lines(up(k)), { size: 40, valign: 'bottom', lh: 1.15, ls: 2 })] : []),
+      R('bandline', 70, 380, 110, 6),
+      T('btitle', 70, 410, 460, 470, lines(p.title || ''), { size: 76, valign: 'top', lh: 1.1 }),
     ];
+    return [
+      ...(k ? [T('pkicker', 140, 52, 1640, 56, lines(up(k)), { size: 38, valign: 'bottom', lh: 1.1, ls: 3, align: c ? 'center' : 'left' })] : []),
+      T('ptitle', 140, k ? 108 : 60, 1640, k ? 104 : 150, lines(p.title || ''), { size: 74, lh: 1.05, align: c ? 'center' : 'left' }),
+      R('bandline', c ? 890 : 140, 222, 140, 6),
+    ];
+  }
+  // moves a layout made for the full width into the right-hand part of the slide (side panel look)
+  function intoSide(els) {
+    const X0 = 110, Y0 = 240, sx = (1850 - 670) / 1700, sy = (1000 - 80) / 800, fs = 0.8;
+    return els.map(e => {
+      const n = { ...e, x: Math.round(670 + (e.x - X0) * sx), y: Math.round(80 + (e.y - Y0) * sy), w: Math.round(e.w * sx), h: Math.round(e.h * sy) };
+      if (e.type === 'text' && e.size) n.size = Math.round(e.size * fs);
+      if (e.type === 'shape' && e.shape === 'ellipse') { const d = Math.min(n.w, n.h); n.x += Math.round((n.w - d) / 2); n.y += Math.round((n.h - d) / 2); n.w = n.h = d; }
+      return n;
+    });
   }
   // light box with a coloured bar on the left
   const card = (x, y, w, h, bar = true) => [RR('card', x, y, w, h), ...(bar ? [R('bar', x, y, 18, h)] : [])];
 
   const LAYOUTS = {
-    title: (p) => [
+    title: (p) => p._st === 'side' ? [
+      R('band', 0, 0, 1080, 1080), R('bandline', 1080, 0, 14, 1080),
+      ...(p.kicker ? [T('kicker', 120, 230, 860, 70, lines(up(p.kicker)), { size: 44, valign: 'bottom', ls: 3 })] : []),
+      T('btitle', 120, 320, 860, 470, lines(p.title || 'Sermon Title'), { size: 116, lh: 1.05, valign: 'top' }),
+      R('bandline', 1180, 330, 120, 8),
+      T('ink', 1180, 370, 640, 420, lines(p.sub || ''), { size: 54, valign: 'top' }),
+    ] : p._st === 'minimal' || p._st === 'centered' ? [
+      RR('blob', 1420, -260, 760, 760, { shape: 'ellipse' }), RR('blob', -240, 760, 560, 560, { shape: 'ellipse' }),
+      ...(p.kicker ? [T('pkicker', 200, 240, 1520, 70, lines(up(p.kicker)), { size: 44, align: 'center', valign: 'bottom', ls: 5 })] : []),
+      T('ptitle', 200, 320, 1520, 340, lines(p.title || 'Sermon Title'), { size: 124, lh: 1.05, align: 'center' }),
+      R('bandline', 860, 690, 200, 8),
+      T('psub', 200, 730, 1520, 220, lines(p.sub || ''), { size: 52, align: 'center', valign: 'top' }),
+    ] : [
       R('band', 0, 0, 1920, 640),
       R('bandline', 0, 640, 1920, 10),
       ...(p.kicker ? [T('kicker', 150, 170, 1620, 70, lines(up(p.kicker)), { size: 44, valign: 'bottom' })] : []),
       T('btitle', 150, 250, 1620, 330, lines(p.title || 'Sermon Title'), { size: 124, lh: 1.05, valign: 'top' }),
       T('ink', 150, 700, 1620, 300, lines(p.sub || ''), { size: 54, valign: 'top' }),
     ],
-    section: (p) => [
+    section: (p) => p._st === 'side' ? [
+      R('band', 0, 0, 760, 1080), R('bandline', 760, 0, 12, 1080),
+      T('kicker', 80, 300, 600, 480, lines(up(p.kicker || '')), { size: 72, align: 'center', lh: 1.15, ls: 3 }),
+      T('ptitle', 860, 260, 960, 400, lines(p.title || ''), { size: 104, lh: 1.08 }),
+      R('bandline', 860, 690, 160, 8),
+      ...(p.sub ? [T('psub', 860, 730, 960, 160, lines(p.sub), { size: 46, valign: 'top' })] : []),
+    ] : p._st === 'minimal' || p._st === 'centered' ? [
+      RR('blob', 1380, 600, 700, 700, { shape: 'ellipse' }), RR('ring', -180, -180, 520, 520, { shape: 'ellipse' }),
+      ...(p.kicker ? [T('pkicker', 160, 250, 1600, 80, lines(up(p.kicker)), { size: 54, align: 'center', valign: 'bottom', ls: 5 })] : []),
+      T('ptitle', 160, 340, 1600, 300, lines(p.title || ''), { size: 116, align: 'center', lh: 1.08 }),
+      R('bandline', 860, 670, 200, 8),
+      ...(p.sub ? [T('psub', 160, 710, 1600, 140, lines(p.sub), { size: 46, align: 'center', valign: 'top' })] : []),
+    ] : [
       R('band', 0, 0, 1920, 1080),
       ...(p.kicker ? [T('kicker', 160, 260, 1600, 80, lines(up(p.kicker)), { size: 56, align: 'center', valign: 'bottom', ls: 4 })] : []),
       T('btitle', 160, 350, 1600, 280, lines(p.title || ''), { size: 116, align: 'center', lh: 1.08 }),
@@ -211,17 +334,63 @@
       T('ibig', 200, 340, 1520, 400, lines(p.text || ''), { size: Math.min(104, inkSize(wordsOf(p.text)) + 24), align: 'center', lh: 1.2 }),
       R('bandline', 860, 780, 200, 8),
     ],
+    // numbered steps on a line with circles
+    steps: (p) => {
+      const items = (p.items || []).slice(0, 5), n = Math.max(1, items.length), w = 1640 / n, out = header(p);
+      out.push(R('bandline', 140 + w / 2, 497, 1640 - w, 6));
+      items.forEach((t, i) => {
+        const cx = 140 + w * i + w / 2;
+        out.push(RR('cardDark', cx - 85, 415, 170, 170, { shape: 'ellipse' }),
+          T('numtxt', cx - 85, 415, 170, 170, lines(String(i + 1)), { size: 80, align: 'center' }),
+          T('ink', cx - w / 2 + 20, 620, w - 40, 380, lines(t), { size: Math.min(64, inkSize(wordsOf(t))), align: 'center', valign: 'top' }));
+      });
+      return out;
+    },
+    // one big word or short phrase, with a line under it
+    bigword: (p) => [
+      RR('blob', 660, 90, 600, 600, { shape: 'ellipse' }),
+      ...(p.kicker ? [T('pkicker', 160, 120, 1600, 70, lines(up(p.kicker)), { size: 44, align: 'center', valign: 'bottom', ls: 5 })] : []),
+      T('ihuge', 100, 200, 1720, 400, lines(p.title || p.word || ''), { size: wordsOf(p.title) <= 1 ? 240 : wordsOf(p.title) <= 3 ? 170 : 130, align: 'center', lh: 1.02 }),
+      R('bandline', 860, 640, 200, 8),
+      T('ink', 240, 690, 1440, 300, lines(p.text || ''), { size: Math.min(72, inkSize(wordsOf(p.text))), align: 'center', valign: 'top' }),
+    ],
     blank: () => [],
   };
   // older names
   LAYOUTS.content = (p, D) => LAYOUTS.text({ kicker: p.kicker || '', title: p.header || p.title || '', text: p.text, lead: p.lead, verses: p.verses }, D);
   LAYOUTS.points = (p) => LAYOUTS.list({ kicker: p.kicker || '', title: p.header || p.title || '', items: p.points || p.items || [] });
-  const LAYOUT_NAMES = { title: 'Title', section: 'Big heading (main point)', overview: 'Big idea + idea boxes', cards: 'Idea boxes', list: 'Numbered list', text: 'Heading + text in a box', verse: 'Bible verse', question: 'Question', compare: 'Two sides (compare)', quote: 'Quote', statement: 'Big statement', blank: 'Blank' };
+  const LAYOUT_NAMES = { title: 'Title', section: 'Big heading (main point)', overview: 'Big idea + idea boxes', cards: 'Idea boxes', list: 'Numbered list', text: 'Heading + text in a box', verse: 'Bible verse', question: 'Question', compare: 'Two sides (compare)', quote: 'Quote', statement: 'Big statement', steps: 'Steps in a row', bigword: 'One big word', blank: 'Blank' };
   function makeSlide(layout, p, designId) {
     const D = designById(designId);
     const fn = LAYOUTS[layout] || LAYOUTS.text;
-    const slide = { id: uid(), kind: layout, els: fn(p || {}, D) };
-    return applyDesign(slide, designId);
+    p = p || {};
+    const st = STYLES.includes(p.style) ? p.style : (D.style || 'band');
+    let els = fn({ ...p, _st: st }, D);
+    if (st !== 'band' && els.some(e => e.hdr)) {
+      const body = els.filter(e => !e.hdr);
+      els = [...headerFor(st, p), ...(st === 'side' ? intoSide(body) : body)];
+    }
+    els.forEach(e => { delete e.hdr; });
+    const slide = { id: uid(), kind: layout, els };
+    try { slide.plan = JSON.parse(JSON.stringify({ layout, ...p, ref: typeof p.ref === 'object' ? undefined : p.ref })); } catch {}
+    applyDesign(slide, designId);
+    slide.sig = sigOf(slide);
+    return slide;
+  }
+  // "has this slide been changed by hand since it was made?"
+  function sigOf(slide) { return JSON.stringify((slide.els || []).map(e => [e.type, e.role, e.x, e.y, e.w, e.h, e.html || '', e.src ? 1 : 0])); }
+  // Use a design on a slide; when the design has another look (band, side panel…) and the slide
+  // was not changed by hand, the slide is made again in that look.
+  function restyle(slide, designId) {
+    const D = designById(designId);
+    if (slide.plan && slide.sig && slide.sig === sigOf(slide) && LAYOUTS[slide.plan.layout]) {
+      const p = { ...slide.plan }; delete p.style;
+      const n = makeSlide(p.layout, p, designId);
+      n.id = slide.id; n.notes = slide.notes; n.rev = (slide.rev || 0) + 1;
+      return n;
+    }
+    applyDesign(slide, D);
+    return slide;
   }
 
   // ---------------------------------------------------------------- the splitter
@@ -343,6 +512,7 @@
     if ((m = s.match(/^[-*•·▪◦‣>✓✔→]\s*(.+)$/))) return { t: 'bullet', text: m[1].trim() };
     if ((m = s.match(/^["“](.+)["”]\s*[-–—]+\s*(.{2,60})$/))) return { t: 'quote', text: m[1].trim(), by: m[2].trim() };
     const wc = wordsOf(s);
+    if (wc >= 5 && /^["“].+["”][.!?]?$/.test(s) && !/["”].+["“]/.test(s.slice(1, -1))) return { t: 'quote', text: stripQuotes(s), by: '' };
     const plain = s.replace(/:$/, '').trim();
     if (PART_RE.test(plain)) return { t: 'part', text: titleCase(plain) };
     if (wc <= 9 && (m = plain.match(/^(.{2,40}?)\s+(?:vs\.?|versus|v\.)\s+(.{2,40})$/i))) return { t: 'versus', text: titleCase(plain), a: m[1].trim(), b: m[2].trim() };
@@ -418,7 +588,8 @@
       }
       sermonTitle = titleCase(t.label ? t.label + ': ' + t.text : t.text);
       plans.push({ layout: 'title', kicker: 'Sunday Message', title: sermonTitle, sub: sub.join('\n') });
-      titleTexts = titleVerses;
+      const span = (r) => { const p = r && r.parsed; if (!p || p.verseStart == null) return 1; return p.endChapter && p.endChapter !== p.chapter ? 99 : (p.verseEnd || p.verseStart) - p.verseStart + 1; };
+      titleTexts = titleVerses.filter(v => v.text || span(v.ref) <= 6);
     }
     const overviewAt = plans.length;
     let bigIdea = '', bigAt = -1;
@@ -473,8 +644,9 @@
           const caps = it.text === it.text.toUpperCase();
           cur = { kicker: caps ? h : '', title: caps ? (sermonTitle || h) : h, refs: [], plans: [] };
           plans.push({ layout: 'section', kicker: '', title: h });
-        } else if (cur) cur = { ...cur, title: h, plans: cur.plans };
-        else cur = { kicker: '', title: h, refs: [], plans: [] };
+        } else if (/^(quotes?|quotation|sipi)$/i.test(it.text) && next.t === 'quote') { /* the quote slide says enough */ }
+        else if (cur && !cur.part) cur = { ...cur, title: h, plans: cur.plans };
+        else cur = { kicker: '', title: h, refs: [], plans: [], part: true };
       } else if (it.t === 'bullet') {
         const list = [it.text];
         while (items[i + 1] && items[i + 1].t === 'bullet') list.push(items[++i].text);
@@ -557,7 +729,7 @@
   async function buildFromPlans(plans, designId, opts = {}) {
     const max = opts.maxWords || 28, maxPts = opts.maxPoints || 4;
     const out = [];
-    const add = (layout, p) => { const s = makeSlide(layout, p, designId); s.plan = { layout, ...p, ref: undefined }; out.push(s); };
+    const add = (layout, p) => { const s = makeSlide(layout, p, designId); out.push(s); };
     for (const p0 of plans) {
       const p = { ...p0 };
       if (p.layout === 'verse') {
@@ -572,6 +744,10 @@
       }
       if ((p.layout === 'text' || p.layout === 'content' || p.layout === 'statement' || p.layout === 'question') && wordsOf(p.text) > max * 1.3) {
         chunkSentences(p.text, max).forEach((c, k) => add(p.layout === 'content' ? 'text' : p.layout, { ...p, text: c, lead: k ? '' : p.lead, verses: k ? '' : p.verses }));
+        continue;
+      }
+      if (p.layout === 'steps' && (p.items || []).length > 5) {
+        evenGroups(p.items, maxPts, Math.round(max * 1.6)).forEach(g => add('list', { ...p, items: g }));
         continue;
       }
       if ((p.layout === 'list' || p.layout === 'points') && (p.items || p.points || []).length > maxPts + 1) {
@@ -592,8 +768,13 @@
     const max = opts.maxWords || 28;
     const sys = `You are a presentation designer for a church. You turn a pastor's sermon into well-organised, beautiful projector slides, like a skilled designer would: clear structure, a title band on every slide, and the words sitting in neat boxes. The congregation must read every slide easily from the back of the church.
 
-Reply with JSON only (no markdown, no comments) in this shape: {"slides":[ ... ]}
-Every slide has "layout" plus the fields of that layout. "kicker" is a small label above the title (2-4 words, e.g. "POINT 2", "SERMON OVERVIEW", "SCRIPTURE", "APPLICATION"). "title" is the slide heading (at most 8 words).
+Reply with JSON only (no markdown, no comments) in this shape: {"design":{...},"slides":[ ... ]}
+${opts.aiDesign ? `"design" is the look of the whole deck. Make it fit the user's wishes (colours, mood, plain or bold) — do not fall back to navy and gold unless they ask for it:
+{"name":"2-4 words","style":"band | minimal | centered | side","page":"#rrggbb slide background","ink":"#rrggbb main text colour","band":"#rrggbb main colour (title band / side panel / dark boxes)","accent":"#rrggbb small labels, lines and shapes","accentInk":"#rrggbb a darker accent that reads on white","card":"#rrggbb boxes the words sit on","soft":"#rrggbb a very pale tint for soft boxes","lightCards":true or false,"titleFont":"...","bodyFont":"..."}
+Styles: "band" = a coloured title band across the top of each slide; "minimal" = no bands, title words straight on the page with a short accent line, soft round shapes, lots of white space; "centered" = like minimal but centred titles; "side" = a coloured panel on the left with the heading, content on the right. "lightCards": true makes all boxes pale and soft (best for soft, clean, airy looks), false makes the idea boxes solid in the main colour.
+Fonts (pick from these only): ${FONTS.join(', ')}.
+For soft/pastel wishes keep "page" white or nearly white, make "band" and "accent" the soft colour (a little deeper so white words on it still read), "ink" a dark warm grey, and choose "minimal" or "centered" with "lightCards": true.` : `The colours are chosen by the user in the app, so "design" may be {} — but you may still set "design":{"style":"band | minimal | centered | side"} if the user's wishes ask for a look without bands or with a side panel.`}
+Every slide has "layout" plus the fields of that layout, and may have "style" (band, minimal, centered or side) to differ from the deck's style — use this only now and then, for example to make main-point slides stand out. "kicker" is a small label above the title (2-4 words, e.g. "POINT 2", "SERMON OVERVIEW", "SCRIPTURE", "APPLICATION"). "title" is the slide heading (at most 8 words).
 Layouts:
 - {"layout":"title","kicker":"...","title":"sermon title","sub":"preacher, date, main text"}
 - {"layout":"overview","kicker":"Sermon Overview","title":"Big Idea & Main Truth","text":"the big idea in one sentence (max 30 words)","cards":[{"label":"1. Before the birth","title":"God Planned the Rescue","text":"Isaiah 7:14 • Gen. 3:15"}, ... 2 to 4 cards]}
@@ -606,11 +787,14 @@ Layouts:
 - {"layout":"compare","kicker":"...","title":"...","left":{"label":"Before","title":"...","text":"..."},"right":{"label":"After","title":"...","text":"..."}}
 - {"layout":"quote","text":"...","by":"who said it"}
 - {"layout":"statement","text":"one short, strong sentence"}
+- {"layout":"steps","kicker":"...","title":"...","items":["...", ...]}  (2 to 5 short steps in a row with numbered circles, each max 10 words)
+- {"layout":"bigword","kicker":"...","title":"ONE big word or 2-3 word phrase","text":"one short line that explains it"}
 
 How to design the deck:
 - Follow the order of the sermon and cover all of it.
 - Start with "title", then an "overview" with the big idea and the main points as cards.
-- Give each main point a "section" slide, then explain it with a mix of layouts: use "cards" when there are 2-4 parallel ideas, "list" for steps or several points, "compare" for contrasts (before/after, law/grace), "verse" for Bible passages, "text" (with a "lead" and "verses" when it fits) for explanations, "statement" for a strong one-liner, "quote" for quotations. Do not use the same layout many times in a row when another layout fits better.
+- Make the deck varied and interesting to look at: never use the same layout more than twice in a row, use idea boxes in different counts (2, 3 or 4), and use "steps", "bigword", "statement" and "quote" where they fit. Follow every wish of the user about layouts, slide order and colours exactly.
+- Give each main point a "section" slide (unless the user wishes otherwise), then explain it with a mix of layouts: use "cards" when there are 2-4 parallel ideas, "list" for steps or several points, "compare" for contrasts (before/after, law/grace), "verse" for Bible passages, "text" (with a "lead" and "verses" when it fits) for explanations, "statement" for a strong one-liner, "quote" for quotations. Do not use the same layout many times in a row when another layout fits better.
 - End with application or response slides, and "question" slides (one question each) if the sermon has questions for reflection.
 - At most ${max} words on a "text" or "verse" slide; card titles 3-7 words. Use more slides rather than crowding one.
 - Split only between sentences. Never cut a sentence in the middle of a thought.
@@ -666,24 +850,28 @@ How to design the deck:
     let list = aiList(j);
     if (!Array.isArray(list) || !list.length) return null;
     list = list.map(x => (x && typeof x === 'object' && !x.layout && (x.type || x.kind) ? { ...x, layout: x.type || x.kind } : x));
+    const design = j && !Array.isArray(j) && (j.design || j.theme || j.style);
     const ok = Object.keys(LAYOUTS).filter(k => k !== 'blank');
     const str = (v) => (v == null ? '' : Array.isArray(v) ? v.join(' • ') : String(v)).trim();
     const cardOf = (c) => (c && typeof c === 'object' ? { label: str(c.label || c.kicker), title: str(c.title || c.heading), text: str(c.text || c.verses || c.body) } : { label: '', title: str(c), text: '' });
-    return list.filter(x => x && typeof x === 'object').map(x => {
+    const plans = list.filter(x => x && typeof x === 'object').map(x => {
       const lname = String(x.layout || '').toLowerCase().trim();
       const layout = ok.includes(lname) ? lname : ({ content: 'text', points: 'list', bullets: 'list', scripture: 'verse', bible: 'verse', divider: 'section', heading: 'section', boxes: 'cards', grid: 'cards', contrast: 'compare', versus: 'compare' }[lname] || 'text');
-      const p = { layout, kicker: str(x.kicker), title: str(x.title || x.header), sub: str(x.sub), label: str(x.label), text: str(x.text || x.bigIdea), lead: str(x.lead), verses: str(x.verses), by: str(x.by) };
+      const p = { layout, style: STYLES.includes(str(x.style).toLowerCase()) ? str(x.style).toLowerCase() : undefined, kicker: str(x.kicker), title: str(x.title || x.header), sub: str(x.sub), label: str(x.label), text: str(x.text || x.bigIdea), lead: str(x.lead), verses: str(x.verses), by: str(x.by) };
       if (!p.kicker && x.label && layout !== 'question') p.kicker = str(x.label);
       p.items = Array.isArray(x.items) ? x.items.map(str).filter(Boolean) : Array.isArray(x.points) ? x.points.map(str).filter(Boolean) : [];
       p.cards = Array.isArray(x.cards) ? x.cards.map(cardOf).filter(c => c.title || c.text) : [];
       if (x.left || x.right) { p.left = cardOf(x.left || {}); p.right = cardOf(x.right || {}); }
       if (layout === 'verse') { const refText = str(x.ref); const found = refText && findRef(refText); p.ref = found || { text: refText }; }
-      if (layout === 'list' && !p.items.length && p.text) p.items = p.text.split('\n').filter(Boolean);
+      if ((layout === 'list' || layout === 'steps') && !p.items.length && p.text) p.items = p.text.split('\n').filter(Boolean);
+      if (layout === 'bigword' && !p.title) p.title = str(x.word);
       if (layout === 'cards' && !p.cards.length && p.items.length) p.cards = p.items.map((t, k) => ({ label: String(k + 1), title: t, text: '' }));
       if (layout === 'section' && !p.title) p.title = p.kicker;
       return p;
     }).filter(p => p.title || p.text || p.items.length || p.cards.length || (p.ref && p.ref.text) || p.left);
+    if (design && typeof design === 'object') plans.design = design;
+    return plans;
   }
 
-  root.Sermon = { DESIGNS, designById, applyDesign, roleStyle, LAYOUTS, LAYOUT_NAMES, makeSlide, planSermon, buildFromPlans, aiMessages, parseAi, sentences, chunkSentences, uid, wordsOf };
+  root.Sermon = { DESIGNS, STYLES, FONTS, designById, addDesign, makeDesign, guessDesign, restyle, sigOf, applyDesign, roleStyle, LAYOUTS, LAYOUT_NAMES, makeSlide, planSermon, buildFromPlans, aiMessages, parseAi, sentences, chunkSentences, uid, wordsOf };
 })(typeof window !== 'undefined' ? window : globalThis);

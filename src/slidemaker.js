@@ -292,6 +292,8 @@ const SM = (() => {
       verse: { kicker: 'Scripture', title: 'Book 1:1', text: 'Type the verse here', ref: 'Book 1:1' },
       question: { kicker: 'Discussion & reflection', title: 'Reflection Questions', label: 'Question 1', text: 'Type the question here?' },
       compare: { kicker: 'Point 1', title: 'Heading', left: { label: 'Before', title: 'Title', text: 'Text' }, right: { label: 'After', title: 'Title', text: 'Text' } },
+      steps: { kicker: 'Point 1', title: 'Heading', items: ['First step', 'Second step', 'Third step'] },
+      bigword: { kicker: 'Point 1', title: 'Grace', text: 'One short line that explains the word.' },
       statement: { text: 'A short, strong sentence.' }, quote: { text: 'Type the quote here', by: 'Name' }, blank: {},
     }[layout] || {};
     const s = Sermon.makeSlide(layout, P, deck.design);
@@ -632,22 +634,34 @@ const SM = (() => {
 
   // ---------------------------------------------------------------- sermon -> slides
   const wordsSetting = () => ({ fewer: 18, normal: 28, more: 40 }[$('#smWords').value] || 28);
+  // ready designs, plus the ones the AI made for this deck
+  function designOptions() {
+    const own = new Set((deck.customDesigns || []).map(d => d.id));
+    return Sermon.DESIGNS.filter(d => !d.custom || own.has(d.id) || d.id === deck.design).map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+  }
+  function useCustom(d) {
+    Sermon.addDesign(d);
+    deck.customDesigns = [...(deck.customDesigns || []).filter(x => x.id !== d.id), d].slice(-4);
+  }
   function openSermonPanel() {
     endEdit();
     $('#smSermonPanel').classList.remove('hidden');
-    $('#smSDesign').innerHTML = Sermon.DESIGNS.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
-    $('#smSDesign').value = deck.design;
+    $('#smSDesign').innerHTML = '<option value="auto">✨ Match my wishes (the AI picks the colours)</option>' + designOptions();
     $('#smSBible').textContent = S.settings.bibleMain;
     const fresh = deck.slides.length <= 1;
     $$('input[name=smWhere]').forEach(r => { r.checked = r.value === (fresh ? 'replace' : 'after'); });
     $('#smSMsg').textContent = '';
     if (!$('#smPrefs').value) $('#smPrefs').value = localStorage.getItem('smPrefs') || '';
+    $('#smSDesign').value = $('#smPrefs').value.trim() || deck.slides.length <= 1 ? 'auto' : deck.design;
+    if (!$('#smSDesign').value) $('#smSDesign').value = 'auto';
     setTimeout(() => $('#smSermonText').focus(), 0);
   }
   async function makeFromSermon(useAI) {
     const text = $('#smSermonText').value.trim();
     if (!text) { toast('Paste the sermon in the big box first.'); return; }
-    const max = wordsSetting(), design = $('#smSDesign').value;
+    const max = wordsSetting(), prefs = $('#smPrefs').value;
+    let design = $('#smSDesign').value;
+    const auto = design === 'auto';
     const btns = $$('#smSermonPanel button'); btns.forEach(b => b.disabled = true);
     const msg = $('#smSMsg');
     msg.classList.remove('bad');
@@ -660,7 +674,7 @@ const SM = (() => {
         const say = () => { msg.textContent = `✨ The AI is reading the sermon and planning the slides… ${Math.round((Date.now() - t0) / 1000)}s (this can take up to 2 minutes)`; };
         say(); tick = setInterval(say, 1000);
         let r;
-        try { r = await bridge.invoke('ai:chat', Sermon.aiMessages(text, { maxWords: max, shorten: $('#smShorten').checked, prefs: $('#smPrefs').value }), { json: true, maxTokens: 16000, waitMs: 150000 }); }
+        try { r = await bridge.invoke('ai:chat', Sermon.aiMessages(text, { maxWords: max, shorten: $('#smShorten').checked, prefs, aiDesign: auto }), { json: true, maxTokens: 16000, waitMs: 150000 }); }
         catch (e) { r = { error: String(e.message || e) }; }
         clearInterval(tick); tick = null;
         if (r.error === 'nokey') { fail('The AI needs a free key first. Open <b>⚙ Settings → 💬 Chatbot</b> and add one.'); return; }
@@ -675,11 +689,20 @@ const SM = (() => {
       } else {
         plans = Sermon.planSermon(text, { maxWords: max });
       }
+      const base = auto ? Sermon.guessDesign(prefs, deck.slides.length > 1 ? deck.design : 'navy') : design;
+      design = base;
+      if (plans.design) {
+        // the AI's own colours (when it was asked to choose), or just its choice of look
+        const d = auto ? Sermon.makeDesign(plans.design, base)
+          : (Sermon.STYLES.includes(String(plans.design.style || '').toLowerCase()) && String(plans.design.style).toLowerCase() !== (Sermon.designById(base).style || 'band')
+            ? Sermon.makeDesign({ ...Sermon.designById(base), name: Sermon.designById(base).name.replace(/\s*\(.*\)$/, '') + ' ' + plans.design.style, style: plans.design.style, lightCards: plans.design.style !== 'band' }, base) : null);
+        if (d) { useCustom(d); design = d.id; }
+      }
       if (!plans.length) { msg.textContent = 'Nothing to make slides from.'; return; }
       msg.textContent = 'Making slides…';
       const slides = await Sermon.buildFromPlans(plans, design, { maxWords: max, lookup: $('#smFillVerses').checked ? lookup : null });
       pushUndo();
-      deck.design = design; $('#smDesign').value = design;
+      deck.design = design; $('#smDesign').innerHTML = designOptions(); $('#smDesign').value = design;
       const title = plans[0] && plans[0].layout === 'title' ? plans[0].title : '';
       let from;
       if (document.querySelector('input[name=smWhere]:checked').value === 'replace') { deck.slides = slides; from = 0; if (title && (!deck.title || /^New Sermon$/.test(deck.title))) { deck.title = title; $('#smTitle').value = title; } }
@@ -688,7 +711,8 @@ const SM = (() => {
       cur = from;
       $('#smSermonPanel').classList.add('hidden');
       changed(true); go(cur);
-      toast(aiName ? `✨ The AI (${aiName}) made ${slides.length + extra} slides. Check them and change anything you like.`
+      const dn = Sermon.designById(design).name.replace(/^✨\s*/, '');
+      toast(aiName ? `✨ The AI (${aiName}) made ${slides.length + extra} slides in the design “${dn}”. Check them and change anything you like.`
         : `Made ${slides.length + extra} slides the quick way (no AI)${$('#smPrefs').value.trim() ? '. Your wishes for the AI were not used: press ✨ Make slides with AI for that' : ''}. Check them and change anything you like.`);
     } catch (err) { msg.classList.add('bad'); msg.textContent = 'Something went wrong: ' + (err.message || err); }
     finally { if (tick) clearInterval(tick); btns.forEach(b => b.disabled = false); }
@@ -749,11 +773,12 @@ const SM = (() => {
   function open(d, file) {
     deck = d ? clone(d) : newDeck();
     if (!deck.design) deck.design = 'midnight';
+    (deck.customDesigns || []).forEach(x => Sermon.addDesign(x));
     if (deck.minFont == null) deck.minFont = DEFAULT_MIN;
     if (!deck.slides.length) deck.slides.push(Sermon.makeSlide('title', { title: deck.title }, deck.design));
     path = file || null; cur = 0; sel = null; editing = null; hist = []; redo = []; dirty = false;
     $('#smTitle').value = deck.title || '';
-    $('#smDesign').innerHTML = Sermon.DESIGNS.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
+    $('#smDesign').innerHTML = designOptions();
     $('#smDesign').value = deck.design;
     $('#smMin').value = deck.minFont || '';
     $('#smModal').classList.remove('hidden');
@@ -811,7 +836,7 @@ const SM = (() => {
     $('#smTitle').oninput = () => { deck.title = $('#smTitle').value; dirty = true; updBar(); if (path) { clearTimeout(saveTimer); saveTimer = setTimeout(() => save(false), 1500); } };
     $('#smDesign').onchange = (ev) => {
       if (!confirm('Use this design on all slides? Your words stay the same; colours, fonts and backgrounds change. (You can press Undo.)')) { ev.target.value = deck.design; return; }
-      pushUndo(); deck.design = ev.target.value; deck.slides.forEach(s => Sermon.applyDesign(s, deck.design)); changed(true);
+      pushUndo(); deck.design = ev.target.value; deck.slides = deck.slides.map(s => Sermon.restyle(s, deck.design)); changed(true); go(cur);
     };
     $('#smMin').onchange = (ev) => {
       pushUndo(); deck.minFont = Math.max(0, Math.min(200, parseInt(ev.target.value) || 0));

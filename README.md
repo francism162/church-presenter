@@ -146,9 +146,13 @@ The slides come out organised like a designer made them: a dark title band with 
 - **Title**, and a **big heading** slide for each main point (with its supporting verses).
 - **Big idea + idea boxes**: the main truth in a large box, the main points in boxes side by side.
 - **Idea boxes**: 2 to 4 ideas side by side (or 2 x 2).
-- **Numbered list**, **Heading + text in a box** (with a "Supporting Verses" strip and a coloured lead phrase), **Bible verse**, **Question**, **Two sides (compare)**, **Quote** and **Big statement**.
+- **Numbered list**, **Heading + text in a box** (with a "Supporting Verses" strip and a coloured lead phrase), **Bible verse**, **Question**, **Two sides (compare)**, **Quote**, **Big statement**, **Steps in a row** (numbered circles) and **One big word**.
 
-The light designs (Navy & Gold, Crimson & Gold, Forest & Sand, Slate & Teal, Plum & Gold, Clean Blue) look like printed slides. The dark designs (Midnight Gold, Aurora Blue, Royal Purple) use white letters, like the song slides. The AI button picks the layout that fits each part of the sermon; Make slides (without AI) uses them too, but the AI is more creative.
+**Design: ✨ Match my wishes** (the first choice in the sermon box) lets the AI make its own colours, fonts and look from your wishes, for example "white background with soft pink, soft and clean". Without the AI, Praisenter picks the ready design closest to your wishes. The AI's design is kept in the slides file and listed with a ✨ in the Design menu.
+
+There are four looks: **title band** across the top, **airy** (no bands, titles on the page, soft round shapes), **centred**, and **side panel** (a coloured panel on the left). Choosing another design in the top bar also changes the look of every slide you have not changed by hand.
+
+The light designs (Navy & Gold, Crimson & Gold, Forest & Sand, Slate & Teal, Plum & Gold, Clean Blue, Soft Pink & Rose, Soft Pink airy, Clean White airy, Sage Side Panel, Warm Sunrise centred) look like printed slides. The dark designs (Midnight Gold, Aurora Blue, Royal Purple) use white letters, like the song slides. The AI button picks the layout that fits each part of the sermon; Make slides (without AI) uses them too, but the AI is more creative.
 
 It never cuts a sentence in half just because a slide is full. Tips for the best result:
 - First line: the sermon title. The next short lines (preacher, date, Bible text) go under the title.
