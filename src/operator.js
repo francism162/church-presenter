@@ -642,13 +642,16 @@ async function renderPdf(pdfPath, cacheDir, onProgress) {
   for (let i = 1; i <= doc.numPages; i++) {
     const page = await doc.getPage(i);
     const vp0 = page.getViewport({ scale: 1 });
-    const vp = page.getViewport({ scale: 1920 / vp0.width });
+    // draw sharp: at least 2560 pixels wide (or 1440 high for tall pages), whatever the page size
+    const vp = page.getViewport({ scale: Math.max(2560 / vp0.width, 1440 / vp0.height) });
     const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
     await page.render({ canvasContext: cv.getContext('2d'), viewport: vp, canvas: cv }).promise;
-    pages.push(cv.toDataURL('image/png'));
+    pages.push(await bridge.invoke('media:savePage', cacheDir, i, cv.toDataURL('image/png')));
+    cv.width = cv.height = 0;
     onProgress && onProgress(i, doc.numPages);
   }
-  return bridge.invoke('media:savePages', cacheDir, pages);
+  await bridge.invoke('media:pagesDone', cacheDir);
+  return pages;
 }
 async function openMedia(file) {
   const name = file.split(/[\\/]/).pop();

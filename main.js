@@ -398,7 +398,7 @@ async function openPresentation(file) {
     return { title, kind: 'images', slides: [{ type: 'image', src: file }] };
   }
   const st = fs.statSync(file);
-  const key = crypto.createHash('sha1').update(file + '|' + st.size + '|' + st.mtimeMs).digest('hex').slice(0, 16);
+  const key = crypto.createHash('sha1').update('v2|' + file + '|' + st.size + '|' + st.mtimeMs).digest('hex').slice(0, 16);
   const dir = path.join(P.cache(), key);
   fs.mkdirSync(dir, { recursive: true });
   const cached = listPngs(dir);
@@ -412,6 +412,8 @@ async function openPresentation(file) {
   // 1) Microsoft PowerPoint (best quality) on Windows
   if (process.platform === 'win32') {
     const r = await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', psScriptPath(), '-In', file, '-Out', dir]);
+    const pdf = path.join(dir, 'slides.pdf');
+    if (r.ok && fs.existsSync(pdf)) return { title, kind: 'pdf', pdf, cacheDir: dir, via: 'PowerPoint' };
     const pngs = listPngs(dir);
     if (r.ok && pngs.length) {
       fs.writeFileSync(path.join(dir, 'done'), '1');
@@ -752,6 +754,12 @@ function registerIpc() {
     return r.canceled ? [] : r.filePaths;
   });
   ipcMain.handle('media:open', async (e, file) => openPresentation(file));
+  ipcMain.handle('media:savePage', (e, dir, i, dataUrl) => {
+    const f = path.join(dir, 'slide-' + String(i).padStart(3, '0') + '.png');
+    fs.writeFileSync(f, Buffer.from(dataUrl.split(',')[1], 'base64'));
+    return f;
+  });
+  ipcMain.handle('media:pagesDone', (e, dir) => { fs.writeFileSync(path.join(dir, 'done'), '1'); return true; });
   ipcMain.handle('media:savePages', (e, dir, pages) => {
     const out = pages.map((dataUrl, i) => {
       const f = path.join(dir, 'slide-' + String(i + 1).padStart(3, '0') + '.png');
