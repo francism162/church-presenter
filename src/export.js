@@ -33,3 +33,35 @@ window.exportRender = async function (slide) {
   await frame();
   return { texts };
 };
+
+// Used by the Worship tab's "Save as PowerPoint": draws one song slide the way the projector shows it.
+// Returns the text boxes (position, font, size, colour) so they stay editable in PowerPoint.
+window.exportSongRender = async function (slide, theme) {
+  const bg = document.getElementById('bg'), m = document.getElementById('m');
+  bg._fgKey = m._fgKey = '';
+  SlideRender.render(bg, { mode: 'clear', slide: { ...slide, text: '' }, theme, static: true });
+  await document.fonts.ready;
+  SlideRender.render(m, { mode: 'normal', slide, theme, static: true });
+  await frame();
+  const origin = m.getBoundingClientRect();
+  const boxes = [];
+  const add = (node, area, kind) => {
+    if (!node || !node.textContent.trim()) return;
+    const cs = getComputedStyle(node);
+    const r = (area || node).getBoundingClientRect();
+    const fs = parseFloat(cs.fontSize) || 60;
+    const lh = parseFloat(cs.lineHeight);
+    boxes.push({
+      kind, text: node.textContent, x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height, fs,
+      lh: lh && isFinite(lh) ? lh / fs : 1.22, font: (cs.fontFamily.split(',')[0] || 'Segoe UI').replace(/["']/g, '').trim(),
+      bold: parseInt(cs.fontWeight) >= 600, color: rgbHex(cs.color) || '#ffffff', opacity: parseFloat(cs.opacity) || 1,
+      align: cs.textAlign === 'start' ? 'left' : cs.textAlign === 'end' ? 'right' : cs.textAlign,
+      shadow: !!(cs.textShadow && cs.textShadow !== 'none'),
+    });
+  };
+  m.querySelectorAll('.cardhead').forEach(n => add(n, null, 'head'));
+  m.querySelectorAll('.area').forEach(a => add(a.querySelector('.box'), a, 'main'));
+  m.querySelectorAll('.cardsub, .footer').forEach(n => add(n, null, 'sub'));
+  await frame();
+  return { boxes };
+};

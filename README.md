@@ -47,6 +47,12 @@ The **🎤 Worship** tab has 5 song slots (most Sundays you'll use 3).
 
 The slots are saved, so you can prepare them before Sunday.
 
+### Backup in PowerPoint
+
+Click **📽 Save songs as PowerPoint** under the slots. Praisenter makes a separate `.pptx` file with only the lyrics of the songs in the slots, in slot order (song 1 first). The slides are split the same way Praisenter shows them, starting with each song's title slide, and each song keeps its own background, font and colour. The lyrics stay editable text; the background becomes a picture (moving backgrounds become still).
+
+Keep the file on the laptop or a USB stick. If Praisenter does not work on Sunday, open the file in Microsoft PowerPoint and press **F5**. The notes under each slide say which part of the song it is (Verse 1, Chorus and so on). The file is saved in `Documents\Praisenter\Sermons` unless you choose another folder.
+
 ## 5. Bible
 
 - Open the **Bible** tab and type a reference in the big box, then press **Enter**. Book names work in English, Tagalog or Hiligaynon, and short forms work too:

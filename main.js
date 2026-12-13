@@ -854,6 +854,14 @@ function registerSermonIpc() {
     await exportPptx(deck, r.filePath, (i, n) => sendOperator('sermon:exportProgress', { i, n }));
     return r.filePath;
   });
+  // Worship tab: the songs in the worship slots as one PowerPoint file (a backup if Praisenter cannot run)
+  ipcMain.handle('worship:exportPptx', async (e, set) => {
+    const d = new Date(), name = `Worship songs ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const r = await dialog.showSaveDialog(operatorWin, { title: 'Save worship songs as PowerPoint', defaultPath: path.join(sermonsDir(), name + '.pptx'), filters: [{ name: 'PowerPoint', extensions: ['pptx'] }] });
+    if (r.canceled) return null;
+    await exportSongsPptx(set, r.filePath, (i, n) => sendOperator('worship:exportProgress', { i, n }));
+    return r.filePath;
+  });
 }
 // Draws each slide in a hidden window: the background becomes a picture, text, shapes and pictures stay editable in PowerPoint.
 async function exportPptx(deck, file, onProgress) {
@@ -927,6 +935,52 @@ async function exportPptx(deck, file, onProgress) {
       }
       if (sl.notes) ps.addNotes(String(sl.notes));
       onProgress && onProgress(i + 1, slides.length);
+    }
+    const buf = await pres.write({ outputType: 'nodebuffer' });
+    fs.writeFileSync(file, buf);
+  } finally { if (!win.isDestroyed()) win.destroy(); }
+}
+
+// Song slides: the background (with its dim) becomes a picture, the lyrics stay editable text in the same font, size and colour.
+async function exportSongsPptx(set, file, onProgress) {
+  const PptxGenJS = require('pptxgenjs');
+  const pres = new PptxGenJS();
+  pres.layout = 'LAYOUT_WIDE';            // 13.333 x 7.5 inches = 1920 x 1080 at 144 px per inch
+  pres.title = 'Worship songs';
+  const IN = (px) => +(px / 144).toFixed(3);
+  const PT = (px) => +(px * 0.5).toFixed(1);
+  const hex = (c) => (/^#?([0-9a-f]{6})$/i.exec(c || '') || [0, 'FFFFFF'])[1].toUpperCase();
+  const songs = (set && set.songs) || [];
+  const total = songs.reduce((n, s) => n + s.slides.length, 0);
+  if (!total) throw new Error('No worship songs to save.');
+  const win = new BrowserWindow({ show: false, width: 1920, height: 1080, useContentSize: true, webPreferences: { offscreen: true, contextIsolation: true } });
+  let done = 0;
+  try {
+    await win.loadFile(path.join(__dirname, 'src', 'export.html'));
+    win.webContents.setFrameRate(30);
+    for (const song of songs) {
+      let lastBg = null, lastImg = null;
+      for (const sl of song.slides) {
+        const info = await win.webContents.executeJavaScript(`exportSongRender(${JSON.stringify(sl)}, ${JSON.stringify(song.theme)})`);
+        // the background is the same for the whole song: draw it once
+        if (!lastImg || lastBg !== sl.kind) {
+          await new Promise(res => setTimeout(res, 350));
+          lastImg = (await win.webContents.capturePage({ x: 0, y: 0, width: 1920, height: 1080 })).toJPEG(92).toString('base64');
+          lastBg = sl.kind;
+        }
+        const ps = pres.addSlide();
+        ps.background = { data: 'image/jpeg;base64,' + lastImg };
+        for (const b of info.boxes) {
+          const o = { x: IN(b.x), y: IN(b.y), w: IN(b.w), h: IN(b.h), fontFace: b.font || 'Segoe UI', fontSize: PT(b.fs), color: hex(b.color), bold: b.bold,
+            align: ['left', 'right', 'center', 'justify'].includes(b.align) ? b.align : 'center', valign: 'middle', lineSpacingMultiple: +(b.lh || 1.22).toFixed(2),
+            margin: 0, fit: 'none', wrap: true };
+          if (b.opacity < 1) o.transparency = Math.round((1 - b.opacity) * 100);
+          if (b.shadow) o.shadow = { type: 'outer', blur: 6, offset: 2, angle: 90, color: '000000', opacity: 0.75 };
+          ps.addText(b.text.replace(/\r/g, ''), o);
+        }
+        ps.addNotes(`${song.title} - ${sl.label || sl.section || ''}`);
+        onProgress && onProgress(++done, total);
+      }
     }
     const buf = await pres.write({ outputType: 'nodebuffer' });
     fs.writeFileSync(file, buf);

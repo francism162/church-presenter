@@ -1142,6 +1142,21 @@ function renderSlots() {
   }
   pushOutput();
 }
+// A separate PowerPoint file with the songs in the worship slots, in slot order, split the same way as in Praisenter
+async function exportWorshipPptx() {
+  const songs = [0, 1, 2, 3, 4].map(i => ({ i, s: slotSong(i) })).filter(x => x.s).map(({ i, s }) => {
+    const it = songItem(s, i);
+    return { title: s.title, theme: it.theme, slides: it.slides.map(({ type, kind, section, label, text, sub, big, plainSub, footer, instrumental }) => ({ type, kind, section, label, text, sub, big, plainSub, footer, instrumental })) };
+  });
+  if (!songs.length) { toast('No worship songs yet. Pick the songs first, then save them as PowerPoint.', true); return; }
+  const btn = $('#slotPptx'); btn.disabled = true;
+  toast('Making the PowerPoint file…');
+  try {
+    const f = await bridge.invoke('worship:exportPptx', { songs });
+    if (f) toast(`Saved ${songs.length} song(s) as PowerPoint: ` + f.split(/[\\/]/).pop());
+  } catch (err) { toast('Could not make the PowerPoint file: ' + String(err.message || err).replace(/^Error invoking remote method[^:]*: (Error: )?/, ''), true); }
+  finally { btn.disabled = false; }
+}
 function playSlot(i) {
   const song = slotSong(i);
   if (!song) { toast(`Slot ${i + 1} is empty. Pick a song for it in the Worship tab.`); return; }
@@ -1685,6 +1700,8 @@ async function init() {
   $('#pickSearch').oninput = renderPicker; $('#pickAuthor').oninput = renderPicker;
   $('#pickCancel').onclick = () => $('#pickModal').classList.add('hidden');
   $('#slotDone').onclick = () => $('#slotModal').classList.add('hidden');
+  $('#slotPptx').onclick = exportWorshipPptx;
+  bridge.on('worship:exportProgress', ({ i, n }) => toast(`Making the PowerPoint file… ${i} / ${n}`));
   $('#slotClear').onclick = async () => { if (confirm('Empty all 5 worship slots?')) await saveSettings({ worship: [null, null, null, null, null] }); };
   $('#songNew').onclick = () => openSongEditor(null);
   $('#songImport').onclick = async () => { const n = await bridge.invoke('songs:import'); if (n) { await loadSongs(); toast(`Imported ${n} song(s)`); } };
