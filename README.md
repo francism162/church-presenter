@@ -2,6 +2,13 @@
 
 A Windows app for Sunday services. It shows song lyrics, Bible verses and PowerPoint slides on the projector, while your laptop shows the controls.
 
+## ⬇ Download
+
+- **[Download Praisenter (Windows app)](https://raw.githubusercontent.com/francism162/church-presenter/main/download/Praisenter.exe)**
+- **[Download the Christmas backgrounds (zip)](https://raw.githubusercontent.com/francism162/church-presenter/main/download/Christmas-Backgrounds.zip)**
+
+Click a link and the file downloads straight away. No GitHub account needed.
+
 ## 1. Install (Windows 10 or 11)
 
 1. Download **Praisenter.exe** (signed in to GitHub): https://github.com/francism162/church-presenter/raw/main/download/Praisenter.exe
