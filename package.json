@@ -1,7 +1,7 @@
 {
   "name": "praisenter",
   "productName": "Praisenter",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "description": "Praisenter: lyrics, Bible verses and PowerPoint for church services",
   "main": "main.js",
   "author": "Praisenter",
@@ -35,7 +35,8 @@
       "!**/*.map"
     ],
     "asarUnpack": [
-      "scripts/*.ps1"
+      "scripts/*.ps1",
+      "data/backgrounds/**"
     ],
     "win": {
       "target": [

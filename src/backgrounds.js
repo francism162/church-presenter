@@ -98,6 +98,25 @@
       layer.appendChild(div('bg-cross', `--beam:${beam};`));
     };
   }
+  // Ready-made Christmas pictures and video loops, shipped in data/backgrounds/christmas.
+  // In the installed app they sit next to app.asar (unpacked), so videos stream from a real file.
+  const XMAS = (() => {
+    try { return new URL('../data/backgrounds/christmas/', location.href).href.replace('/app.asar/', '/app.asar.unpacked/'); } catch { return '../data/backgrounds/christmas/'; }
+  })();
+  function photo(file) {
+    return (layer) => { layer.appendChild(div('bg-cover', `background-image:url("${XMAS + file}");`)); };
+  }
+  // A looping video. Small previews (still) show its first frame as a picture, so the laptop stays fast.
+  function movie(name) {
+    return (layer, still) => {
+      layer.appendChild(div('bg-cover', `background-image:url("${XMAS + name}-poster.jpg");`));
+      if (still) return;
+      const v = document.createElement('video');
+      v.className = 'bg-video'; v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.preload = 'auto';
+      v.src = XMAS + name + '.mp4'; v.play().catch(() => {});
+      layer.appendChild(v);
+    };
+  }
   // speed up / slow down every moving part (1 = normal)
   function applySpeed(layer, speed) {
     const sp = Math.max(0.1, Math.min(6, Number(speed) || 1));
@@ -106,6 +125,28 @@
   }
 
   const LIST = [
+    // Christmas: moving videos
+    { id: 'xmas-v-snowy-night', name: 'Snowy Night', group: 'xmas-moving', moving: true, draw: movie('xmas-v-snowy-night') },
+    { id: 'xmas-v-bethlehem', name: 'Star of Bethlehem', group: 'xmas-moving', moving: true, draw: movie('xmas-v-bethlehem') },
+    { id: 'xmas-v-tree', name: 'Christmas Tree', group: 'xmas-moving', moving: true, draw: movie('xmas-v-tree') },
+    { id: 'xmas-v-candles', name: 'Candlelight', group: 'xmas-moving', moving: true, draw: movie('xmas-v-candles') },
+    { id: 'xmas-v-village', name: 'Snowy Village', group: 'xmas-moving', moving: true, draw: movie('xmas-v-village') },
+    { id: 'xmas-v-lights', name: 'Christmas Lights', group: 'xmas-moving', moving: true, draw: movie('xmas-v-lights') },
+    { id: 'xmas-v-gold-glitter', name: 'Gold Glitter', group: 'xmas-moving', moving: true, draw: movie('xmas-v-gold-glitter') },
+    { id: 'xmas-v-snowflakes', name: 'Snowflakes', group: 'xmas-moving', moving: true, draw: movie('xmas-v-snowflakes') },
+    // Christmas: still pictures
+    { id: 'xmas-nativity', name: 'Nativity at Sunset', group: 'xmas-still', draw: photo('xmas-nativity.jpg') },
+    { id: 'xmas-holy-night', name: 'O Holy Night', group: 'xmas-still', draw: photo('xmas-holy-night.jpg') },
+    { id: 'xmas-wise-men', name: 'Wise Men', group: 'xmas-still', draw: photo('xmas-wise-men.jpg') },
+    { id: 'xmas-shepherds', name: 'Shepherds’ Field', group: 'xmas-still', draw: photo('xmas-shepherds.jpg') },
+    { id: 'xmas-village', name: 'Christmas Village', group: 'xmas-still', draw: photo('xmas-village.jpg') },
+    { id: 'xmas-silent-forest', name: 'Silent Night Forest', group: 'xmas-still', draw: photo('xmas-silent-forest.jpg') },
+    { id: 'xmas-advent', name: 'Advent Wreath', group: 'xmas-still', draw: photo('xmas-advent.jpg') },
+    { id: 'xmas-ornaments', name: 'Red Ornaments', group: 'xmas-still', draw: photo('xmas-ornaments.jpg') },
+    { id: 'xmas-garland', name: 'Pine Garland', group: 'xmas-still', draw: photo('xmas-garland.jpg') },
+    { id: 'xmas-royal', name: 'Royal Christmas', group: 'xmas-still', draw: photo('xmas-royal.jpg') },
+    { id: 'xmas-holly-cream', name: 'Holly & Cream (dark text)', group: 'xmas-still', draw: photo('xmas-holly-cream.jpg'), dark: true },
+    { id: 'xmas-snow-white', name: 'Snowy White (dark text)', group: 'xmas-still', draw: photo('xmas-snow-white.jpg'), dark: true },
     // Moving
     { id: 'aurora-blue', name: 'Aurora Blue', moving: true, draw: aurora('#050b1f', ['rgba(40,110,255,.55)', 'rgba(0,200,220,.40)', 'rgba(110,60,255,.45)', 'rgba(20,60,160,.5)']) },
     { id: 'aurora-purple', name: 'Aurora Purple', moving: true, draw: aurora('#12051f', ['rgba(170,60,255,.5)', 'rgba(255,70,170,.35)', 'rgba(80,60,255,.45)', 'rgba(120,20,140,.5)']) },
@@ -164,6 +205,8 @@
     { id: 'solid', name: 'Plain colour', draw: null },
   ];
   const BY_ID = Object.fromEntries(LIST.map(b => [b.id, b]));
+  // Headings for the background pickers
+  const GROUPS = { 'xmas-moving': '🎄 Christmas: moving videos', 'xmas-still': '🎄 Christmas: still pictures', '': 'All other backgrounds' };
 
   function signature(theme) {
     return [theme.background, theme.bg, theme.bgImage, theme.bgVideo].join('|');
@@ -185,9 +228,9 @@
       layer.appendChild(v);
     } else {
       const b = BY_ID[id];
-      if (b && b.draw) b.draw(layer); else layer.style.background = theme.bg || '#000';
+      if (b && b.draw) b.draw(layer, still); else layer.style.background = theme.bg || '#000';
     }
     if (!still) applySpeed(layer, theme.bgSpeed);
   }
-  root.Backgrounds = { LIST, BY_ID, mount };
+  root.Backgrounds = { LIST, BY_ID, GROUPS, mount };
 })(window);

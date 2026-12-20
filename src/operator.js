@@ -947,8 +947,10 @@ function buildThemeEditor(container, opts) {
     return t;
   };
   if (slotMode) addTile('', 'Same as song default', false, null, '↺').onclick = () => set({ background: '' });
+  let lastGroup = null;
   for (const b of Backgrounds.LIST) {
     if (b.id === 'solid') continue;
+    if ((b.group || '') !== lastGroup) { lastGroup = b.group || ''; const hd = document.createElement('div'); hd.className = 'bghead'; hd.textContent = Backgrounds.GROUPS[lastGroup] || ''; grid.appendChild(hd); }
     addTile(b.id, b.name, b.moving, { background: b.id }).onclick = () => {
       const cur = effective();
       const fix = opts.bgOnly ? {} : b.dark ? { color: '#2a1d0a', refColor: '#8a5a12', shadow: false }

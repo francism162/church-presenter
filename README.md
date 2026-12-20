@@ -221,6 +221,15 @@ Change the words and look of these slides in **⚙ Settings → Service slides**
 
 Every look editor (Song look, Bible look, Service slides, Logo and each worship song's 🎨 Style) has **↶ Undo** (step back one change at a time) and **⟲ Reset to original** (go back to how Praisenter came). The **Moving background speed** slider makes moving backgrounds slower or faster (1× is normal, up to 5×). There are now over 50 backgrounds, including Christmas Snow, Heavenly Clouds, Northern Lights, Holy Fire, Golden Cross and Cross of Light.
 
+## 9d. Christmas backgrounds
+
+Every background picker (Song look, Book look, Service slides, Logo, each worship song's 🎨 Style and the Slide Maker) now starts with two Christmas groups:
+
+- **🎄 Christmas: moving videos** (8 looping videos): Snowy Night, Star of Bethlehem, Christmas Tree, Candlelight, Snowy Village, Christmas Lights, Gold Glitter and Snowflakes. They play smoothly on the projector, and the **Moving background speed** slider works on them too.
+- **🎄 Christmas: still pictures** (12 pictures): Nativity at Sunset, O Holy Night, Wise Men, Shepherds' Field, Christmas Village, Silent Night Forest, Advent Wreath, Red Ornaments, Pine Garland, Royal Christmas, and two light ones for dark text: Holly & Cream and Snowy White.
+
+If the words are hard to read on a busy picture, raise **Darken background** a little. When you save songs or slides as PowerPoint, the Christmas videos become a still picture of their first moment.
+
 ## 9c. Book tab: Bible and Dictionary
 
 The **📖 Book** tab has a switch at the top: **📖 Bible** (as before) and **🔤 Dictionary**. Pick a dictionary, type a word and press Enter:

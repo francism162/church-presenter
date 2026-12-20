@@ -1,0 +1,7 @@
+<!doctype html><html><body style="margin:0;background:#000"><canvas id="c" width="1920" height="1080"></canvas>
+<script src="lib.js"></script><script src="scenes.js"></script>
+<script>
+const cv=document.getElementById('c'), cx=cv.getContext('2d');
+window.frame=(id,t,T,fmt,q)=>{cx.save();cx.clearRect(0,0,W,H);SCENES[id].draw(cx,t,T||12);cx.restore();return cv.toDataURL(fmt||'image/jpeg',q||0.92);};
+window.list=()=>Object.entries(SCENES).map(([id,s])=>({id,name:s.name,video:!!s.video,dark:!!s.dark}));
+</script></body></html>

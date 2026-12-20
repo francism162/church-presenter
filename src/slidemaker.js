@@ -547,8 +547,10 @@ const SM = (() => {
     const g = $('#smBgGrid'); if (!g) return;
     if (!bgTiles) {
       bgTiles = document.createElement('div'); bgTiles.className = 'bggrid smbgtiles';
+      let lastGroup = null;
       for (const b of Backgrounds.LIST) {
         if (b.id === 'solid') continue;
+        if ((b.group || '') !== lastGroup) { lastGroup = b.group || ''; const hd = document.createElement('div'); hd.className = 'bghead'; hd.textContent = Backgrounds.GROUPS[lastGroup] || ''; bgTiles.appendChild(hd); }
         const t = document.createElement('div'); t.className = 'tile'; t.dataset.id = b.id; t.title = b.name + (b.moving ? ' (moving)' : '');
         t.innerHTML = '<div class="tpv"></div>';
         bgTiles.appendChild(t);
