@@ -154,6 +154,11 @@ The slides come out organised like a designer made them: a dark title band with 
 - **Idea boxes**: 2 to 4 ideas side by side (or 2 x 2).
 - **Numbered list**, **Heading + text in a box** (with a "Supporting Verses" strip and a coloured lead phrase), **Bible verse**, **Question**, **Two sides (compare)**, **Quote**, **Big statement**, **Steps in a row** (numbered circles) and **One big word**.
 
+**Pictures:** Praisenter has 549 free pictures inside it, sorted into 66 categories (cross, Bible, person praying, storm and more). They are public domain (CC0); the list of sources is in `data/pictures/SOURCES.csv`. No folder or internet is needed.
+- **🖼 Add pictures…** in the sermon box puts fitting pictures on some of the slides. Untick it for slides without pictures.
+- **+ New slide** has ready slides **With a picture**: on the right, in a frame, or wide and short.
+- Click a picture on a slide to change it, remove it, or move it to another place. **📁 From my computer…** uses your own picture.
+
 **Design: ✨ Match my wishes** (the first choice in the sermon box) lets the AI make its own colours, fonts and look from your wishes, for example "white background with soft pink, soft and clean". Without the AI, Praisenter picks the ready design closest to your wishes. The AI's design is kept in the slides file and listed with a ✨ in the Design menu.
 
 There are four looks: **title band** across the top, **airy** (no bands, titles on the page, soft round shapes), **centred**, and **side panel** (a coloured panel on the left). Choosing another design in the top bar also changes the look of every slide you have not changed by hand.
@@ -183,6 +188,7 @@ It never cuts a sentence in half just because a slide is full. Tips for the best
 Type a number in **Smallest text** (for example 48). No text on these slides gets smaller than that. Text that no longer fits moves onto a new slide by itself, and boxes that are too small are marked in red. **✂ Split slide in two** cuts the current slide at a sentence.
 
 **Saving and showing**
+- **📄 Word document** puts every word on the slides into an organised Word file: title, main points, verses, lists and questions, without the pictures.
 - **💾 Save** keeps the slides in `Documents\Praisenter\Sermons` and adds them to the PPT list. After the first save, every change is saved by itself.
 - **⬇ Save as PowerPoint** makes a `.pptx` you can open in PowerPoint. Text, boxes and pictures stay editable; the background becomes a picture (moving backgrounds become still).
 - **▶ Present** shows the slides on the projector, starting with the slide you are on. Use them in the service like any PPT (PR button, **+ Add to service**). **✎ Edit slides** opens them again.
