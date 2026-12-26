@@ -17,10 +17,13 @@
       "build/icon.png",
       "folders.js",
       "main.js",
+      "extras.js",
       "wordfile.js",
       "preload.js",
       "src/**",
       "data/**",
+      "!data/pictures/**",
+      "!data/backgrounds/**",
       "scripts/*.ps1",
       "package.json",
       "!node_modules/@napi-rs/**",
@@ -38,11 +41,13 @@
       "!node_modules/docx/dist/*.mjs",
       "!node_modules/docx/dist/**/*.d.ts",
       "!node_modules/docx/dist/**/*.d.cts",
-      "!**/*.map"
+      "!**/*.map",
+      "!node_modules/undici-types/**",
+      "!node_modules/pdfjs-dist/build/*.min.mjs",
+      "!node_modules/pdfjs-dist/build/pdf.sandbox.mjs"
     ],
     "asarUnpack": [
-      "scripts/*.ps1",
-      "data/backgrounds/**"
+      "scripts/*.ps1"
     ],
     "win": {
       "target": [

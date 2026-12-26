@@ -1792,4 +1792,30 @@ async function init() {
   renderService();
   pushOutput();
 }
+// First start: the stored pictures and Christmas backgrounds are fetched once (extras.js).
+let extrasReady = true;
+async function initExtras() {
+  const box = $('#extrasModal'), open = () => !box.classList.contains('hidden');
+  const show = (s) => {
+    const was = extrasReady; extrasReady = s.state === 'ready';
+    const pct = Math.floor(100 * s.got / s.total);
+    $('#extrasBar').value = pct;
+    $('#extrasRetry').classList.toggle('hidden', s.state !== 'failed');
+    $('#extrasMsg').textContent = s.state === 'failed' ? 'The pictures could not be downloaded. Check the internet and press “Try again”, or go on without them. Praisenter tries again at the next start.'
+      : s.state === 'unpacking' ? 'Almost done: putting the pictures in place…' : `This happens only once: ${pct}% done.`;
+    if (!was && extrasReady) {
+      // still waiting on this window: load the page again so every preview has its picture
+      if (open()) location.reload(); else toast('The stored pictures are ready. If a preview is still empty, close and open Praisenter.');
+    }
+  };
+  const s = await bridge.invoke('extras:status');
+  extrasReady = s.state === 'ready';
+  if (extrasReady) return;
+  bridge.on('extras:status', show);
+  $('#extrasLater').onclick = () => { box.classList.add('hidden'); toast('The pictures keep downloading while you work.'); };
+  $('#extrasRetry').onclick = () => bridge.invoke('extras:start');
+  box.classList.remove('hidden');
+  show(await bridge.invoke('extras:start'));
+}
+initExtras();
 init().catch(e => { console.error(e); toast('Startup problem: ' + e.message, true); });

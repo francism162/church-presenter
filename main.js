@@ -8,6 +8,8 @@ const Books = require('./src/books.js');
 const Folders = require('./folders.js');
 const SongModel = require('./src/songmodel.js');
 let folders = null;
+let extras = null;      // the stored pictures and Christmas backgrounds (see extras.js)
+const pageOpts = () => ({ query: { extras: require('url').pathToFileURL(extras.base).href } });
 
 let operatorWin = null;
 let outputWin = null;
@@ -471,7 +473,7 @@ function createOutput() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
   outputWin.setMenuBarVisibility(false);
-  outputWin.loadFile(path.join(__dirname, 'src', 'output.html'));
+  outputWin.loadFile(path.join(__dirname, 'src', 'output.html'), pageOpts());
   outputWin.once('ready-to-show', () => { outputWin.showInactive(); if (operatorWin) operatorWin.focus(); });
   outputWin.webContents.on('did-finish-load', () => { if (lastOutputState) outputWin.webContents.send('output:state', lastOutputState); });
   outputWin.on('closed', () => { outputWin = null; sendOperator('output:status', outputStatus()); });
@@ -506,7 +508,7 @@ function createOperator() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
   operatorWin.maximize();
-  operatorWin.loadFile(path.join(__dirname, 'src', 'operator.html'));
+  operatorWin.loadFile(path.join(__dirname, 'src', 'operator.html'), pageOpts());
   operatorWin.on('closed', () => { operatorWin = null; if (outputWin) outputWin.close(); app.quit(); });
 }
 
@@ -889,7 +891,7 @@ async function exportPptx(deck, file, onProgress) {
   const alphaT = (c, base) => { const r = /rgba\([^)]*,\s*([\d.]+)\)/.exec(c || ''); const a = r ? parseFloat(r[1]) : 1; return Math.round(100 - (100 - (base || 0)) * a); };
   const win = new BrowserWindow({ show: false, width: 1920, height: 1080, useContentSize: true, webPreferences: { offscreen: true, contextIsolation: true } });
   try {
-    await win.loadFile(path.join(__dirname, 'src', 'export.html'));
+    await win.loadFile(path.join(__dirname, 'src', 'export.html'), pageOpts());
     win.webContents.setFrameRate(30);
     const slides = deck.slides || [];
     for (let i = 0; i < slides.length; i++) {
@@ -968,7 +970,7 @@ async function exportSongsPptx(set, file, onProgress) {
   const win = new BrowserWindow({ show: false, width: 1920, height: 1080, useContentSize: true, webPreferences: { offscreen: true, contextIsolation: true } });
   let done = 0;
   try {
-    await win.loadFile(path.join(__dirname, 'src', 'export.html'));
+    await win.loadFile(path.join(__dirname, 'src', 'export.html'), pageOpts());
     win.webContents.setFrameRate(30);
     for (const song of songs) {
       let lastBg = null, lastImg = null;
@@ -1012,6 +1014,9 @@ function migrateOldData() {
 app.whenReady().then(() => {
   migrateOldData();
   Menu.setApplicationMenu(null);
+  extras = require('./extras').setup({ app, onChange: (s) => sendOperator('extras:status', s) });
+  ipcMain.handle('extras:status', () => extras.status());
+  ipcMain.handle('extras:start', () => { extras.start(); return extras.status(); });
   registerIpc();
   registerSermonIpc();
   getSongs();   // make sure the song library exists before the Songs folder is read

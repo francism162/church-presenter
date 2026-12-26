@@ -4,8 +4,9 @@ A Windows app for Sunday services. It shows song lyrics, Bible verses and PowerP
 
 ## 1. Install (Windows 10 or 11)
 
-1. Download **Praisenter.exe** (signed in to GitHub): https://github.com/francism162/church-presenter/raw/main/download/Praisenter.exe
-2. Double-click it. Nothing to install: it opens directly. The first start takes about 10 seconds.
+1. Download Praisenter 1.16: https://raw.githubusercontent.com/francism162/church-presenter/downloads/Praisenter-1.16.exe
+2. Double-click it. Nothing to install: it opens directly. On the first start, stay connected to the internet: Praisenter gets its pictures (97 MB) once. After that it works without internet.
+   For a laptop without internet, put https://raw.githubusercontent.com/francism162/church-presenter/downloads/Praisenter-Pictures-1.zip next to the .exe.
 3. If Windows shows **"Windows protected your PC"**, click **More info**, then **Run anyway**. This appears because the app is new and not signed with a paid certificate.
 4. Optional: right-click the file, choose **Send to > Desktop (create shortcut)**.
 
@@ -154,7 +155,7 @@ The slides come out organised like a designer made them: a dark title band with 
 - **Idea boxes**: 2 to 4 ideas side by side (or 2 x 2).
 - **Numbered list**, **Heading + text in a box** (with a "Supporting Verses" strip and a coloured lead phrase), **Bible verse**, **Question**, **Two sides (compare)**, **Quote**, **Big statement**, **Steps in a row** (numbered circles) and **One big word**.
 
-**Pictures:** Praisenter has 549 free pictures inside it, sorted into 66 categories (cross, Bible, person praying, storm and more). They are public domain (CC0); the list of sources is in `data/pictures/SOURCES.csv`. No folder or internet is needed.
+**Pictures:** Praisenter has 549 free pictures inside it, sorted into 66 categories (cross, Bible, person praying, storm and more). They are public domain (CC0); the list of sources is in `data/pictures/SOURCES.csv`. They are fetched once on the first start; after that no internet is needed.
 - **🖼 Add pictures…** in the sermon box puts fitting pictures on some of the slides. Untick it for slides without pictures.
 - **+ New slide** has ready slides **With a picture**: on the right, in a frame, or wide and short.
 - Click a picture on a slide to change it, remove it, or move it to another place. **📁 From my computer…** uses your own picture.

@@ -2,7 +2,7 @@
 // Everything is laid out on a 1920x1080 "stage"; previews scale the stage down with CSS.
 (function (root) {
   // the stored pictures: "stock:cross-03" is data/pictures/cross/cross-03.webp
-  const PICS = (() => { try { return new URL('../data/pictures/', location.href).href; } catch { return '../data/pictures/'; } })();
+  const PICS = (() => { try { return new URL('pictures/', (new URLSearchParams(location.search).get('extras') || new URL('../data', location.href).href) + '/').href; } catch { return '../data/pictures/'; } })();
   function fileUrl(p) {
     if (!p) return '';
     if (/^stock:[a-z0-9-]+$/.test(p)) { const id = p.slice(6); return PICS + id.replace(/-\d+$/, '') + '/' + id + '.webp'; }

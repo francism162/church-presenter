@@ -99,9 +99,9 @@
     };
   }
   // Ready-made Christmas pictures and video loops, shipped in data/backgrounds/christmas.
-  // In the installed app they sit next to app.asar (unpacked), so videos stream from a real file.
+  // In the installed app they are in Praisenter's data folder (extras.js gets them on the first start).
   const XMAS = (() => {
-    try { return new URL('../data/backgrounds/christmas/', location.href).href.replace('/app.asar/', '/app.asar.unpacked/'); } catch { return '../data/backgrounds/christmas/'; }
+    try { return new URL('backgrounds/christmas/', (new URLSearchParams(location.search).get('extras') || new URL('../data', location.href).href) + '/').href; } catch { return '../data/backgrounds/christmas/'; }
   })();
   function photo(file) {
     return (layer) => { layer.appendChild(div('bg-cover', `background-image:url("${XMAS + file}");`)); };

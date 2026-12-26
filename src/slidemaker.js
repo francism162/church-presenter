@@ -1,5 +1,5 @@
 // Slide Maker: build simple sermon slides inside Praisenter (PPT tab).
-/* global Pictures, WordOutline, Sermon, SlideRender, Backgrounds, S, bridge, toast, esc, FONTS, showItem, goLive, pushOutput, libAddFile, libFindPath, renderMediaList, getVerses, ensureStructure, langOf, refText, openSettings */
+/* global extrasReady, Pictures, WordOutline, Sermon, SlideRender, Backgrounds, S, bridge, toast, esc, FONTS, showItem, goLive, pushOutput, libAddFile, libFindPath, renderMediaList, getVerses, ensureStructure, langOf, refText, openSettings */
 const SM = (() => {
   const W = 1920, H = 1080;
   const $ = (s) => document.querySelector(s);
@@ -639,6 +639,7 @@ const SM = (() => {
   let pickDone = null, pickCat = '';
   // Opens the chooser. done(src) gets "stock:…" or the picture from the computer.
   function choosePicture(done, now) {
+    if (!extrasReady) toast('The stored pictures are not on this computer yet. Connect to the internet and restart Praisenter, or use a picture from your computer.', true);
     pickDone = done;
     const cur0 = Pictures.get(now);
     if (cur0) pickCat = cur0.cat; else if (!pickCat) pickCat = 'cross';
@@ -760,7 +761,7 @@ const SM = (() => {
         const say = () => { msg.textContent = `✨ The AI is reading the sermon and planning the slides… ${Math.round((Date.now() - t0) / 1000)}s (this can take up to 2 minutes)`; };
         say(); tick = setInterval(say, 1000);
         let r;
-        try { r = await bridge.invoke('ai:chat', Sermon.aiMessages(text, { maxWords: max, shorten: $('#smShorten').checked, prefs, aiDesign: auto, pictures: $('#smPics').checked }), { json: true, maxTokens: 16000, waitMs: 150000 }); }
+        try { r = await bridge.invoke('ai:chat', Sermon.aiMessages(text, { maxWords: max, shorten: $('#smShorten').checked, prefs, aiDesign: auto, pictures: $('#smPics').checked && extrasReady }), { json: true, maxTokens: 16000, waitMs: 150000 }); }
         catch (e) { r = { error: String(e.message || e) }; }
         clearInterval(tick); tick = null;
         if (r.error === 'nokey') { fail('The AI needs a free key first. Open <b>⚙ Settings → 💬 Chatbot</b> and add one.'); return; }
@@ -787,7 +788,7 @@ const SM = (() => {
       if (!plans.length) { msg.textContent = 'Nothing to make slides from.'; return; }
       msg.textContent = 'Making slides…';
       const replacing = document.querySelector('input[name=smWhere]:checked').value === 'replace';
-      if ($('#smPics').checked) Sermon.choosePictures(plans, { maxWords: max, used: replacing ? [] : usedPictures() });
+      if ($('#smPics').checked && extrasReady) Sermon.choosePictures(plans, { maxWords: max, used: replacing ? [] : usedPictures() });
       else plans.forEach(p => { delete p.wish; });
       const slides = await Sermon.buildFromPlans(plans, design, { maxWords: max, lookup: $('#smFillVerses').checked ? lookup : null });
       pushUndo();
