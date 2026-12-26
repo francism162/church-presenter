@@ -4,7 +4,7 @@ A Windows app for Sunday services. It shows song lyrics, Bible verses and PowerP
 
 ## 1. Install (Windows 10 or 11)
 
-1. Download Praisenter 1.16: https://raw.githubusercontent.com/francism162/church-presenter/downloads/Praisenter-1.16.exe
+1. Download Praisenter 1.17: https://raw.githubusercontent.com/francism162/church-presenter/downloads/Praisenter-1.17.exe
 2. Double-click it. Nothing to install: it opens directly. On the first start, stay connected to the internet: Praisenter gets its pictures (97 MB) once. After that it works without internet.
    For a laptop without internet, put https://raw.githubusercontent.com/francism162/church-presenter/downloads/Praisenter-Pictures-1.zip next to the .exe.
 3. If Windows shows **"Windows protected your PC"**, click **More info**, then **Run anyway**. This appears because the app is new and not signed with a paid certificate.
@@ -144,10 +144,12 @@ In the **PPT** tab, click **✚ Make new slides** to build slides right inside P
 1. Paste the whole sermon into the big box.
 2. Optional: in **Your wishes for the AI**, write how you want the slides (for example "put the 3 points side by side", "add reflection questions at the end", "no more than 20 words per slide"). Praisenter remembers it for next time.
 3. Pick how much text goes on each slide (**Less text, bigger letters** is best for big rooms) and a design.
-4. Click **Make slides** (works without internet), or **✨ Make slides with AI** (uses the free AI key from Settings → Chatbot, and your wishes).
+4. Click **⚡ Make slides (no AI)** (works without internet and without AI: all your words on the slides, in big letters, in a few seconds), or **✨ Make slides with AI** (uses the free AI key from Settings → Chatbot, and your wishes).
 5. Check the slides and change anything you like.
 
-If the AI cannot help (no internet, free limit used up, or an answer the app cannot read), the box stays open and shows the reason in red. Nothing is changed: press **✨ Make slides with AI** to try again, or **Make slides** for the quick way. The message at the bottom always says which way made the slides. Your wishes are only used by the AI button.
+**When you are in a hurry**, use **⚡ Make slides (no AI)**. It never depends on the internet or on a busy AI. Every line of the sermon gets a place on a slide, long text is cut into more slides instead of smaller letters, and nothing runs off the slide.
+
+**When the free AI is busy**, Praisenter asks Google's other free models by itself, then your other free service if you added a second key (OpenRouter is a good one), then waits a little and tries again for a few minutes. The box shows what it is doing. You can press **Cancel**, or **⚡ Make slides (no AI)**, at any time. If nobody answers, your sermon stays in the box and one button makes the slides without the AI. Your wishes are only used by the AI button.
 
 The slides come out organised like a designer made them: a dark title band with a small label on every slide, and the words sitting in boxes on a light background, in dark (not bold) letters. Layouts:
 - **Title**, and a **big heading** slide for each main point (with its supporting verses).
@@ -164,7 +166,7 @@ The slides come out organised like a designer made them: a dark title band with 
 
 There are four looks: **title band** across the top, **airy** (no bands, titles on the page, soft round shapes), **centred**, and **side panel** (a coloured panel on the left). Choosing another design in the top bar also changes the look of every slide you have not changed by hand.
 
-The light designs (Navy & Gold, Crimson & Gold, Forest & Sand, Slate & Teal, Plum & Gold, Clean Blue, Soft Pink & Rose, Soft Pink airy, Clean White airy, Sage Side Panel, Warm Sunrise centred) look like printed slides. The dark designs (Midnight Gold, Aurora Blue, Royal Purple) use white letters, like the song slides. The AI button picks the layout that fits each part of the sermon; Make slides (without AI) uses them too, but the AI is more creative.
+The light designs (Navy & Gold, Crimson & Gold, Forest & Sand, Slate & Teal, Plum & Gold, Clean Blue, Soft Pink & Rose, Soft Pink airy, Clean White airy, Sage Side Panel, Warm Sunrise centred) look like printed slides. The dark designs (Midnight Gold, Aurora Blue, Royal Purple) use white letters, like the song slides. The AI button picks the layout that fits each part of the sermon; ⚡ Make slides (no AI) uses them too, but the AI is more creative.
 
 It never cuts a sentence in half just because a slide is full. Tips for the best result:
 - First line: the sermon title. The next short lines (preacher, date, Bible text) go under the title.

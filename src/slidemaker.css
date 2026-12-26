@@ -96,3 +96,5 @@
 .smtop #smDesign { width: 150px; }
 .smtop .smlab input[type=number] { width: 52px; }
 @media (max-width: 1500px) { .smtop .btn { padding: 5px 7px; font-size: 12px; } .smtop #smDesign { width: 120px; } }
+
+#smSNow{color:#fff;margin:6px 6px 0 0}

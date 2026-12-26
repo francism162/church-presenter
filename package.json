@@ -1,7 +1,7 @@
 {
   "name": "praisenter",
   "productName": "Praisenter",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "description": "Praisenter: lyrics, Bible verses and PowerPoint for church services",
   "main": "main.js",
   "author": "Praisenter",
@@ -18,6 +18,7 @@
       "folders.js",
       "main.js",
       "extras.js",
+      "ai.js",
       "wordfile.js",
       "preload.js",
       "src/**",

@@ -743,28 +743,43 @@ const SM = (() => {
     if (!$('#smSDesign').value) $('#smSDesign').value = 'auto';
     setTimeout(() => $('#smSermonText').focus(), 0);
   }
+  let aiState = null, run = 0;      // what the AI is doing now (asking another one, waiting); which "make" is the newest
+  // Cancel, or "Make slides (no AI)" pressed while the AI is still working
+  function stopAi() { if (aiState) { aiState = null; run++; bridge.invoke('ai:stop'); $$('#smSermonPanel button').forEach(b => b.disabled = false); $('#smSMsg').textContent = ''; } }
   async function makeFromSermon(useAI) {
+    stopAi();
+    const me = ++run;
     const text = $('#smSermonText').value.trim();
     if (!text) { toast('Paste the sermon in the big box first.'); return; }
     const max = wordsSetting(), prefs = $('#smPrefs').value;
     let design = $('#smSDesign').value;
     const auto = design === 'auto';
-    const btns = $$('#smSermonPanel button'); btns.forEach(b => b.disabled = true);
+    const btns = $$('#smSermonPanel button').filter(b => !useAI || !['smSCancel', 'smSMake'].includes(b.id)); btns.forEach(b => b.disabled = true);
     const msg = $('#smSMsg');
     msg.classList.remove('bad');
-    const fail = (html) => { msg.classList.add('bad'); msg.innerHTML = html + '<br>Nothing was changed. Press <b>✨ Make slides with AI</b> to try again, or <b>Make slides</b> for the quick way (no AI, your wishes are not used).'; };
+    const fail = (html) => { msg.classList.add('bad'); msg.innerHTML = html + '<br><button id="smSNow" class="btn small primary">⚡ Make the slides now without AI</button> All your words, big letters, ready in a few seconds. Or press <b>✨ Make slides with AI</b> to try again.'; $('#smSNow').onclick = () => makeFromSermon(false); };
     let tick = null;
     try {
       let plans = null, aiName = '';
       if (useAI) {
         const t0 = Date.now();
-        const say = () => { msg.textContent = `✨ The AI is reading the sermon and planning the slides… ${Math.round((Date.now() - t0) / 1000)}s (this can take up to 2 minutes)`; };
+        aiState = { tried: 0, wait: 0, at: t0 };
+        const say = () => {
+          const s = aiState; if (!s || me !== run) return;
+          const sec = Math.round((Date.now() - t0) / 1000) + 's', hurry = ' In a hurry? Press ⚡ Make slides (no AI).';
+          msg.textContent = s.wait ? `⏳ Many people are using the free AI right now. Trying again by itself in ${Math.max(1, Math.round((s.at - Date.now()) / 1000 + s.wait))}s… (${sec})` + hurry
+            : s.tried ? `✨ That AI did not answer, so Praisenter is asking another free one (try ${s.tried + 1})… ${sec}.` + hurry
+            : `✨ The AI is reading the sermon and planning the slides… ${sec} (this can take up to 2 minutes)`;
+        };
         say(); tick = setInterval(say, 1000);
         let r;
-        try { r = await bridge.invoke('ai:chat', Sermon.aiMessages(text, { maxWords: max, shorten: $('#smShorten').checked, prefs, aiDesign: auto, pictures: $('#smPics').checked && extrasReady }), { json: true, maxTokens: 16000, waitMs: 150000 }); }
+        try { r = await bridge.invoke('ai:chat', Sermon.aiMessages(text, { maxWords: max, shorten: $('#smShorten').checked, prefs, aiDesign: auto, pictures: $('#smPics').checked && extrasReady }), { json: true, maxTokens: 16000, waitMs: 110000 }); }
         catch (e) { r = { error: String(e.message || e) }; }
         clearInterval(tick); tick = null;
+        if (me !== run) return;      // cancelled, or the slides were made without the AI
+        aiState = null;
         if (r.error === 'nokey') { fail('The AI needs a free key first. Open <b>⚙ Settings → 💬 Chatbot</b> and add one.'); return; }
+        if (r.busy) { fail(`⚠ The free AI has too many users right now. Praisenter asked ${r.tried} times and got no answer. Your sermon and your key are fine.<br><span class="hint">Tip: a second free key helps. Add <b>OpenRouter</b> in <b>⚙ Settings → 💬 Chatbot</b>, and Praisenter uses it when Google is full.</span>`); return; }
         if (r.error) { fail('⚠ The AI could not make the slides: ' + esc(r.error.split('\n').join(' · '))); return; }
         plans = Sermon.parseAi(r.text);
         if (!plans || plans.length < 2) {
@@ -774,7 +789,7 @@ const SM = (() => {
         }
         aiName = r.provider || 'AI';
       } else {
-        plans = Sermon.planSermon(text, { maxWords: max });
+        try { plans = Sermon.planSermon(text, { maxWords: max }); } catch (e) { console.warn('[Slide Maker] planner:', e); plans = Sermon.plainPlans(text, { maxWords: max }); }
       }
       const base = auto ? Sermon.guessDesign(prefs, deck.slides.length > 1 ? deck.design : 'navy') : design;
       design = base;
@@ -788,7 +803,7 @@ const SM = (() => {
       if (!plans.length) { msg.textContent = 'Nothing to make slides from.'; return; }
       msg.textContent = 'Making slides…';
       const replacing = document.querySelector('input[name=smWhere]:checked').value === 'replace';
-      if ($('#smPics').checked && extrasReady) Sermon.choosePictures(plans, { maxWords: max, used: replacing ? [] : usedPictures() });
+      if ($('#smPics').checked && extrasReady) try { Sermon.choosePictures(plans, { maxWords: max, used: replacing ? [] : usedPictures() }); } catch (e) { console.warn('[Slide Maker] pictures:', e); }
       else plans.forEach(p => { delete p.wish; });
       const slides = await Sermon.buildFromPlans(plans, design, { maxWords: max, lookup: $('#smFillVerses').checked ? lookup : null });
       pushUndo();
@@ -803,9 +818,9 @@ const SM = (() => {
       changed(true); go(cur);
       const dn = Sermon.designById(design).name.replace(/^✨\s*/, '');
       toast(aiName ? `✨ The AI (${aiName}) made ${slides.length + extra} slides in the design “${dn}”. Check them and change anything you like.`
-        : `Made ${slides.length + extra} slides the quick way (no AI)${$('#smPrefs').value.trim() ? '. Your wishes for the AI were not used: press ✨ Make slides with AI for that' : ''}. Check them and change anything you like.`);
+        : `Made ${slides.length + extra} slides without AI${$('#smPrefs').value.trim() ? '. Your wishes for the AI were not used: press ✨ Make slides with AI for that' : ''}. Check them and change anything you like.`);
     } catch (err) { msg.classList.add('bad'); msg.textContent = 'Something went wrong: ' + (err.message || err); }
-    finally { if (tick) clearInterval(tick); btns.forEach(b => b.disabled = false); }
+    finally { if (tick) clearInterval(tick); if (me === run) { aiState = null; btns.forEach(b => b.disabled = false); } }
   }
 
   // ---------------------------------------------------------------- save / open / present
@@ -900,7 +915,7 @@ const SM = (() => {
     const ctrl = e.ctrlKey || e.metaKey;
     if (!$('#smPicPanel').classList.contains('hidden')) { if (e.key === 'Escape') closePictures(); return; }
     if (e.key === 'Escape') {
-      if (!$('#smSermonPanel').classList.contains('hidden')) { $('#smSermonPanel').classList.add('hidden'); return; }
+      if (!$('#smSermonPanel').classList.contains('hidden')) { stopAi(); $('#smSermonPanel').classList.add('hidden'); return; }
       if (!$('#smVersePanel').classList.contains('hidden')) { $('#smVersePanel').classList.add('hidden'); return; }
       if (editing) { endEdit(); return; }
       if (sel) { select(null); return; }
@@ -980,7 +995,8 @@ const SM = (() => {
     $('#smVerseRef').onkeydown = (e) => { if (e.key === 'Enter') addVerse(); };
     $('#smSermonBtn').onclick = openSermonPanel;
     $('#smPrefs').oninput = () => localStorage.setItem('smPrefs', $('#smPrefs').value);
-    $('#smSCancel').onclick = () => $('#smSermonPanel').classList.add('hidden');
+    $('#smSCancel').onclick = () => { stopAi(); $('#smSermonPanel').classList.add('hidden'); };
+    bridge.on('ai:status', (s) => { if (aiState) aiState = { ...s, at: Date.now() }; });
     $('#smSMake').onclick = () => makeFromSermon(false);
     $('#smSAI').onclick = () => makeFromSermon(true);
     $('#smSChat').onclick = () => { openSettings(); const b = document.querySelector('#setTabs [data-st=chat]'); if (b) b.click(); };

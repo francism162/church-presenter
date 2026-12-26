@@ -155,6 +155,8 @@
   const RR = (role, x, y, w, h, extra) => R(role, x, y, w, h, { shape: 'round', radius: 16, ...extra });
   // a comfortable size for text in a box: fewer words, bigger letters
   function inkSize(n) { return n <= 10 ? 100 : n <= 20 ? 90 : n <= 32 ? 80 : n <= 45 ? 68 : 58; }
+  // the biggest size at which the longest word still fits on one line of a box this wide
+  function wordFit(t, w) { return Math.max(44, Math.floor(w / (0.68 * Math.max(1, ...String(t || '').split(/[\s-]+/).map(x => x.length))))); }
   // "Hope for every season: Because God…" -> coloured lead words
   function leadHtml(lead, text, D) {
     const body = esc(text || '');
@@ -178,7 +180,7 @@
       R('band', 0, 0, 600, 1080), R('bandline', 600, 0, 10, 1080),
       ...(k ? [T('kicker', 70, 250, 460, 110, lines(up(k)), { size: 40, valign: 'bottom', lh: 1.15, ls: 2 })] : []),
       R('bandline', 70, 380, 110, 6),
-      T('btitle', 70, 410, 460, 470, lines(p.title || ''), { size: 76, valign: 'top', lh: 1.1 }),
+      T('btitle', 70, 410, 460, 470, lines(p.title || ''), { size: Math.min(76, wordFit(p.title, 460)), valign: 'top', lh: 1.1 }),
     ];
     return [
       ...(k ? [T('pkicker', 140, 52, 1640, 56, lines(up(k)), { size: 38, valign: 'bottom', lh: 1.1, ls: 3, align: c ? 'center' : 'left' })] : []),
@@ -259,6 +261,8 @@
     // two to four idea boxes (dark), or a 2x2 grid
     cards: (p) => {
       const cards = (p.cards || []).slice(0, 4), n = Math.max(1, cards.length);
+      // three boxes beside a side panel are too narrow for big words: a list reads better
+      if (p._st === 'side' && n === 3 && !cards.some(c => c.text)) return LAYOUTS.list({ ...p, items: cards.map(c => c.title) });
       const out = header(p);
       const grid = n === 4;
       cards.forEach((c, i) => {
@@ -267,7 +271,7 @@
         const hasText = !!c.text;
         out.push(RR('cardDark', x, y, w, h, { radius: 12 }),
           T('clabel', x + 36, y + 26, w - 72, 56, lines(up(c.label || `${i + 1}`)), { size: 38, valign: 'top', lh: 1.1 }),
-          T('ctitle', x + 36, y + 90, w - 72, hasText ? (grid ? 120 : 250) : h - 130, lines(c.title || ''), { size: grid ? 56 : 66, valign: 'top', lh: 1.1 }),
+          T('ctitle', x + 36, y + 90, w - 72, hasText ? (grid ? 120 : 250) : h - 130, lines(c.title || ''), { size: Math.min(hasText ? (grid ? 56 : 66) : grid ? 72 : 88, ...cards.map(x => wordFit(x.title, (w - 72) * (p._st === 'side' ? 0.86 : 1)))), valign: hasText ? 'top' : 'middle', lh: 1.15 }),
           ...(hasText ? [T('cbody', x + 36, y + (grid ? 215 : 360), w - 72, grid ? 130 : 360, lines(c.text), { size: 40, valign: 'top' })] : []));
       });
       return out;
@@ -280,7 +284,7 @@
       items.forEach((t, i) => {
         const y = top + i * (rh + gap);
         out.push(RR('card', 140, y, 1640, rh, { radius: 12 }), RR('cardDark', 140, y, 140, rh, { radius: 12 }),
-          T('numtxt', 140, y, 140, rh, lines(String(i + 1)), { size: Math.min(72, rh * 0.5), align: 'center' }),
+          T('numtxt', 140, y, 140, rh, lines(String(i + 1 + (p.start || 0))), { size: Math.min(72, rh * 0.5), align: 'center' }),
           T('ink', 320, y + 10, 1420, rh - 20, lines(t), { size: Math.min(72, inkSize(wordsOf(t)), rh * 0.4) }));
       });
       return out;
@@ -380,7 +384,7 @@
       return items.flatMap((t, i) => {
         const cx = x + (i % cols) * (cw + 30), cy = y + Math.floor(i / cols) * (rh + gap);
         return [RR('card', cx, cy, cw, rh, { radius: 12 }), RR('cardDark', cx, cy, 110, rh, { radius: 12 }),
-          T('numtxt', cx, cy, 110, rh, lines(String(i + 1)), { size: Math.min(64, rh * 0.5), align: 'center' }),
+          T('numtxt', cx, cy, 110, rh, lines(String(i + 1 + (p.start || 0))), { size: Math.min(64, rh * 0.5), align: 'center' }),
           T('ink', cx + 136, cy + 8, cw - 160, rh - 16, lines(t), { size: Math.min(56, rh * 0.36) })];
       });
     }
@@ -500,7 +504,7 @@
     const used = new Set(opts.used || []), max = opts.maxWords || 28, catUse = {};
     const lay = (p) => (p.layout === 'content' ? 'text' : p.layout === 'points' ? 'list' : p.layout);
     const count = (p) => wordsOf(planWords(p));
-    const fits = (p) => canPic(p.layout) && !(lay(p) === 'list' && (p.items || p.points || []).length > 4) && count(p) <= Math.max(34, max * 1.3);
+    const fits = (p) => canPic(p.layout) && !(lay(p) === 'list' && ((p.items || p.points || []).length > 4 || (p.items || p.points || []).some(x => wordsOf(x) > 11))) && count(p) <= Math.max(34, max * 1.3);
     const wished = plans.filter(p => p.wish && fits(p)).length;
     const budget = Math.max(1, Math.round(plans.length * 0.5));
     let given = 0, turn = 0;
@@ -653,6 +657,7 @@
   function classify(raw) {
     let s = raw.trim();
     if (!s) return { t: 'blank' };
+    s = s.replace(/^>\s*(?=["“])/, '');
     s = s.replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1');
     let m;
     if ((m = s.match(/^#{1,6}\s+(.*)$/))) {
@@ -683,12 +688,13 @@
       if (short && /^[IVX]+$/.test(m[1]) && wordsOf(m[2]) <= 10) return { t: 'main', label: '', num: m[1], text: m[2] };
       return { t: 'bullet', text: m[2].trim(), numbered: true, maybeMain: short && /^\d+$/.test(m[1]) };
     }
-    if ((m = s.match(/^[-*•·▪◦‣>✓✔→]\s*(.+)$/))) return { t: 'bullet', text: m[1].trim() };
+    if ((m = s.match(/^[-–—*•·▪◦‣>✓✔→]\s*(.+)$/))) return { t: 'bullet', text: m[1].trim() };
     if ((m = s.match(/^["“](.+)["”]\s*[-–—]+\s*(.{2,60})$/))) return { t: 'quote', text: m[1].trim(), by: m[2].trim() };
     const wc = wordsOf(s);
     if (wc >= 5 && /^["“].+["”][.!?]?$/.test(s) && !/["”].+["“]/.test(s.slice(1, -1))) return { t: 'quote', text: stripQuotes(s), by: '' };
     const plain = s.replace(/:$/, '').trim();
     if (PART_RE.test(plain)) return { t: 'part', text: titleCase(plain) };
+    if ((m = plain.match(/^([^:]{4,30}):\s+(.{3,})$/)) && PART_RE.test(m[1].trim()) && wordsOf(m[2]) <= 12) return { t: 'part', text: titleCase(m[1].trim()), title: titleCase(m[2].trim()) };
     if (wc <= 9 && (m = plain.match(/^(.{2,40}?)\s+(?:vs\.?|versus|v\.)\s+(.{2,40})$/i))) return { t: 'versus', text: titleCase(plain), a: m[1].trim(), b: m[2].trim() };
     if (wc <= 12 && s === s.toUpperCase() && /[A-Z]/.test(s)) return { t: 'heading', text: s, strong: true };
     if (wc <= 9 && !/[.,;!?…"”]$/.test(s) && /^[A-Z0-9¿¡"“'‘]/.test(s)) return { t: 'heading', text: s.replace(/:$/, '') , intro: /:$/.test(s) };
@@ -732,7 +738,7 @@
       const cs = b.map(l => classify(l));
       cs.forEach((c, k) => {
         if (c.maybeMain && !(cs[k - 1] && cs[k - 1].numbered) && !(cs[k + 1] && cs[k + 1].numbered) && (k === 0 || cs[k - 1].t === 'heading')) {
-          const lm = c.text.match(/^([^:]{3,40}):\s*(.{3,})$/);
+          const lm = c.text.match(/^([^:]{3,40}):\s+(.{3,})$/);
           cs[k] = { t: 'main', num: true, label: lm ? lm[1].trim() : '', text: (lm ? lm[2] : c.text).trim() };
         }
       });
@@ -742,6 +748,14 @@
       });
       flush();
     });
+
+    // numbered lines right after each other with nothing between them are a list, not main points
+    for (let a = 0; a < items.length; a++) {
+      if (!(items[a].t === 'main' && items[a].num === true)) continue;
+      let b = a; while (items[b + 1] && items[b + 1].t === 'main' && items[b + 1].num === true) b++;
+      if (b > a) for (let k = a; k <= b; k++) items[k] = { t: 'bullet', text: (items[k].label ? items[k].label + ': ' : '') + items[k].text, numbered: true, block: items[k].block };
+      a = b;
+    }
 
     const plans = [];
     let i = 0, sermonTitle = '', titleTexts = [];
@@ -763,12 +777,19 @@
       sermonTitle = titleCase(t.label ? t.label + ': ' + t.text : t.text);
       plans.push({ layout: 'title', kicker: 'Sunday Message', title: sermonTitle, sub: sub.join('\n') });
       const span = (r) => { const p = r && r.parsed; if (!p || p.verseStart == null) return 1; return p.endChapter && p.endChapter !== p.chapter ? 99 : (p.verseEnd || p.verseStart) - p.verseStart + 1; };
-      titleTexts = titleVerses.filter(v => v.text || span(v.ref) <= 6);
+      titleTexts = titleVerses.filter(v => v.text || span(v.ref) <= 10);
     }
     const overviewAt = plans.length;
     let bigIdea = '', bigAt = -1;
     const here = () => cur || { kicker: intro.length || !points.length ? 'Introduction' : '', title: sermonTitle, refs: [] };
-    const push = (p) => { plans.push(p); if (cur) cur.plans.push(p); };
+    const push = (p) => {
+      if (cur && cur.fresh) {
+        if (p.layout === 'statement') p = { layout: 'text', kicker: cur.kicker, title: cur.title, text: p.text };
+        else if (['verse', 'quote', 'compare'].includes(p.layout) && p.title !== cur.title) { if (p.layout === 'verse' && wordsOf(cur.title) <= 6) p.kicker = cur.title; else plans.push({ layout: 'statement', text: cur.title }); }
+        cur.fresh = false;
+      }
+      plans.push(p); if (cur) cur.plans.push(p);
+    };
     let qn = 0;
     for (; i < items.length; i++) {
       const it = items[i];
@@ -777,8 +798,12 @@
         const n = points.length + 1;
         const named = it.label && !/^(point|part|step|punto|bahin)\b/i.test(it.label);
         const label = it.label ? titleCase(it.label) : (it.num ? 'Point ' + n : '');
-        const title = titleCase(it.text || '') || label;
-        cur = { kicker: named ? 'Point ' + n : (label || 'Point ' + n), name: named ? label : '', title, refs: [], plans: [] };
+        // "Jesus Is in the Boat (Mark 4:38)": the verse goes under the title, so the title can be big
+        let words = it.text || ''; const own = [];
+        const rm = words.match(/^(.{3,}?)\s*[(\[]([^()\[\]]*\d+:\d+[^()\[\]]*)[)\]]\s*$/);
+        if (rm && findRef(rm[2])) { words = rm[1]; own.push(rm[2].trim()); }
+        const title = titleCase(words) || label;
+        cur = { kicker: named ? 'Point ' + n : (label || 'Point ' + n), name: named ? label : '', title, refs: own, plans: [] };
         cur.section = { layout: 'section', kicker: named ? `Point ${n} · ${label}` : cur.kicker, title };
         points.push(cur);
         plans.push(cur.section);
@@ -790,8 +815,9 @@
         if (cur) cur.refs.push(...it.refs);
         else it.refs.forEach(r => { const f = findRef(r); if (f) push({ layout: 'verse', kicker: 'Scripture', ref: f, text: '' }); });
       } else if (it.t === 'part') {
-        cur = { kicker: it.text, title: sermonTitle || it.text, refs: [], plans: [], part: true };
-        if (!next || ['heading', 'main', 'part'].includes(next.t)) push({ layout: 'statement', text: it.text });
+        cur = { kicker: it.text, title: it.title || sermonTitle || it.text, refs: [], plans: [], part: true };
+        if (it.title && next && !['heading', 'main', 'part'].includes(next.t)) push({ layout: 'section', kicker: it.text, title: it.title });
+        else if (!next || ['heading', 'main', 'part'].includes(next.t)) push({ layout: 'statement', text: it.title ? it.text + ': ' + it.title : it.text });
       } else if (it.t === 'versus') {
         // "Manger vs. Cross": sentences about each side go in their own box
         const sents = [];
@@ -812,6 +838,25 @@
         }
       } else if (it.t === 'heading') {
         const h = titleCase(it.text);
+        const row = [it]; while (!it.strong && items[i + row.length] && items[i + row.length].t === 'heading' && !items[i + row.length].strong) row.push(items[i + row.length]);
+        const after = items[i + row.length];
+        // the last short line belongs to what follows it, when something follows
+        if (after && ['para', 'bullet', 'quote', 'verse', 'refs'].includes(after.t)) row.pop();
+        if (row.length >= 3) {
+          // "What are the small things?" right before the list is its title
+          const lastP = plans[plans.length - 1], before = items[i - 1];
+          if (before && before.t === 'para' && /[?:]$/.test(before.text) && lastP && lastP.layout === 'statement' && lastP.text === before.text) {
+            plans.pop(); if (cur) cur.plans.pop();
+            cur = { ...(cur || { refs: [], plans: [], part: true, kicker: '' }), title: before.text.replace(/:$/, '') };
+            evenGroups(row.map(x => titleCase(x.text)), maxPts, Math.round(max * 1.6)).forEach((g, k, all) => push({ layout: 'list', kicker: cur.kicker, title: cur.title, items: g, start: all.slice(0, k).flat().length }));
+            i += row.length - 1; continue;
+          }
+          const intro1 = row[0].intro || /\?$/.test(row[0].text) || row.length > 3;
+          const its = row.slice(intro1 ? 1 : 0).map(x => titleCase(x.text)), hh = here();
+          if (intro1) cur = { ...(cur || { refs: [], plans: [], part: true, kicker: '' }), title: titleCase(row[0].text) };
+          evenGroups(its, maxPts, Math.round(max * 1.6)).forEach((g, k, all) => push({ layout: 'list', kicker: intro1 ? (hh.kicker === 'Introduction' ? '' : hh.kicker) : hh.kicker, title: intro1 ? cur.title : hh.title, items: g, start: all.slice(0, k).flat().length }));
+          i += row.length - 1; continue;
+        }
         if (!next || next.t === 'heading' || next.t === 'main') push({ layout: 'statement', text: h });
         else if (it.strong) {
           // a part like APPLICATION or CONCLUSION
@@ -819,18 +864,18 @@
           cur = { kicker: caps ? h : '', title: caps ? (sermonTitle || h) : h, refs: [], plans: [] };
           plans.push({ layout: 'section', kicker: '', title: h });
         } else if (/^(quotes?|quotation|sipi)$/i.test(it.text) && next.t === 'quote') { /* the quote slide says enough */ }
-        else if (cur && !cur.part) cur = { ...cur, title: h, plans: cur.plans };
-        else cur = { kicker: '', title: h, refs: [], plans: [], part: true };
+        else if (cur && !cur.part) cur = { ...cur, title: h, plans: cur.plans, fresh: true };
+        else cur = { kicker: '', title: h, refs: [], plans: [], part: true, fresh: true };
       } else if (it.t === 'bullet') {
         const list = [it.text];
         while (items[i + 1] && items[i + 1].t === 'bullet') list.push(items[++i].text);
         const h = here();
-        if (list.every(isQuestion)) { list.forEach(q => push({ layout: 'question', kicker: 'Discussion & reflection', title: h.title || sermonTitle, label: 'Question ' + (++qn), text: q })); continue; }
+        if (list.every(isQuestion)) { list.forEach(q => push({ layout: 'question', kicker: /question|reflect|discuss|tanong|pamangkot/i.test(h.kicker || '') ? h.kicker : 'Discussion & reflection', title: h.title || sermonTitle, label: 'Question ' + (++qn), text: q })); continue; }
         if (list.length === 1) { push(wordsOf(list[0]) <= 16 ? { layout: 'statement', text: list[0] } : { layout: 'text', kicker: h.kicker, title: h.title, text: list[0] }); continue; }
         const short = list.every(x => wordsOf(x) <= 8);
         if (short && list.length >= 2 && list.length <= 4) push({ layout: 'cards', kicker: h.kicker, title: h.title, cards: list.map((x, k) => ({ label: String(k + 1), title: x })) });
         else if (list.some(x => wordsOf(x) > max)) list.forEach(x => chunkSentences(x, max).forEach(c => push({ layout: 'text', kicker: h.kicker, title: h.title, text: c })));
-        else evenGroups(list, maxPts, Math.round(max * 1.6)).forEach(g => push({ layout: 'list', kicker: h.kicker, title: h.title, items: g }));
+        else evenGroups(list, maxPts, Math.round(max * 1.6)).forEach((g, k, all) => push({ layout: 'list', kicker: h.kicker, title: h.title, items: g, start: all.slice(0, k).flat().length }));
       } else if (it.t === 'verse') {
         let text = it.text;
         if (!text && next && next.t === 'para' && /^["“]/.test(next.text)) { text = stripQuotes(next.text); i++; }
@@ -846,7 +891,7 @@
         const sents = sentences(it.text);
         // questions on their own become question slides
         if (sents.length && sents.every(isQuestion) && /question|reflect|discuss|tanong|pamangkot/i.test((h.kicker || '') + ' ' + (h.title || ''))) {
-          sents.forEach(q => push({ layout: 'question', kicker: 'Discussion & reflection', title: h.title, label: 'Question ' + (++qn), text: q }));
+          sents.forEach(q => push({ layout: 'question', kicker: /question|reflect|discuss|tanong|pamangkot/i.test(h.kicker || '') ? h.kicker : 'Discussion & reflection', title: h.title, label: 'Question ' + (++qn), text: q }));
           continue;
         }
         const { lead, text: body } = splitLead(it.text);
@@ -859,7 +904,7 @@
     }
     // supporting verses: under each point's big heading and on its first text slide
     points.forEach(pt => {
-      const refs = uniq(pt.refs).slice(0, 4).join(' • ');
+      const refs = uniq(pt.refs).slice(0, 5).join(' • ');
       if (!refs) return;
       pt.section.sub = refs;
       const first = pt.plans.find(p => p.layout === 'text');
@@ -872,7 +917,7 @@
       let big = bigIdea && wordsOf(bigIdea) <= 34 ? bigIdea : '';
       if (bigIdea && !big) big = sentences(bigIdea).find(s => wordsOf(s) >= 6 && wordsOf(s) <= 32) || '';
       if (!big) big = firstIntro.find(s => wordsOf(s) >= 8 && wordsOf(s) <= 32) || '';
-      if (big && big === bigIdea && bigAt >= 0) plans.splice(plans.findIndex(p => p.big), 1);
+      if (big && big === bigIdea && bigAt >= 0 && points.length <= 4) plans.splice(plans.findIndex(p => p.big), 1);
       const ov = points.length <= 4
         ? { layout: 'overview', kicker: 'Sermon overview', title: big ? 'Big Idea & Main Points' : 'Main Points', text: big, cards: points.map((p, k) => ({ label: p.name ? `${k + 1}. ${p.name}` : p.kicker && !/^point/i.test(p.kicker) ? `${k + 1}. ${p.kicker}` : `Point ${k + 1}`, title: p.title, text: p.cardText || '' })) }
         : { layout: 'list', kicker: 'Sermon overview', title: 'Main Points', items: points.map(p => p.title) };
@@ -882,7 +927,54 @@
     const tv = titleTexts.map(v => ({ layout: 'verse', kicker: 'Our text today', ref: v.ref, text: v.text }));
     plans.splice(points.length >= 2 ? overviewAt + 1 : overviewAt, 0, ...tv);
     plans.forEach(p => { delete p.big; });
+    return addMissing(plans, src, max);
+  }
+
+  // Safety net: every line of the sermon must be on a slide. Whatever the splitter above did not use
+  // gets its own slide, right after the slide with the line before it.
+  const plainWords = (s) => String(s || '').toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  function planText(p) {
+    const out = [];
+    const walk = (v) => { if (typeof v === 'string') out.push(plainWords(v)); else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => { if (!['parsed', 'pic', 'wish', 'layout'].includes(k)) walk(x); }); };
+    walk(p); return ' ' + out.join(' | ') + ' ';
+  }
+  function addMissing(plans, src, max) {
+    const texts = plans.map(planText);
+    // where a piece of text is: the slide that has most of its groups of three words
+    const find = (s) => {
+      const w = plainWords(s).split(' ').filter(Boolean); if (!w.length) return { at: -1, ok: true };
+      const n = Math.min(3, w.length), g = []; for (let k = 0; k + n <= w.length; k++) g.push(' ' + w.slice(k, k + n).join(' ') + ' ');
+      let at = -1, best = 0, seen = 0;
+      const cnt = texts.map(() => 0);
+      g.forEach(x => { let hit = false; texts.forEach((t, k) => { if (t.includes(x)) { cnt[k]++; hit = true; } }); if (hit) seen++; });
+      cnt.forEach((c, k) => { if (c > best) { best = c; at = k; } });
+      return { at, ok: seen >= g.length * (g.length < 4 ? 1 : 0.6) };
+    };
+    const extra = []; let at = Math.min(0, plans.length - 1);
+    src.split('\n').forEach(raw => {
+      const line = raw.replace(/\*\*|__|^\s*#{1,6}\s+/g, '').trim(); if (!line) return;
+      sentences(line).forEach((s, k) => {
+        let r = find(s);
+        // "Text:", "1.", "Point 2:" and bullets are not words of the sermon
+        if (!r.ok && k === 0) r = find(s.replace(/^\s*(?:[-–—*•·▪◦‣>✓✔→]|(?:[IVX]{1,4}|\d{1,2}|[A-Ha-h])[.)])\s+/, '').replace(LABEL_RE, '').replace(/^(?:point|part|step|punto|bahin)\s*\w+\s*[:.\-–—)]\s*/i, '').replace(BIG_RE, '$2'));
+        if (r.ok) { if (r.at > at) at = r.at; return; }
+        if (!/[\p{L}\p{N}]/u.test(s) || /^(quotes?|quotation|sipi)$/i.test(s) || /^[\p{N}\s.)]+$/u.test(s)) return;
+        const last = extra[extra.length - 1];
+        if (last && last.at === at) last.text += ' ' + s; else extra.push({ at, text: s });
+      });
+    });
+    extra.reverse().forEach(x => {
+      const near = plans[x.at] || {};
+      const add = chunkSentences(x.text, max).map(c => ({ layout: 'text', kicker: near.kicker && near.layout !== 'title' ? near.kicker : '', title: near.layout === 'verse' ? '' : near.title || '', text: c }));
+      plans.splice(x.at + 1, 0, ...add);
+    });
     return plans;
+  }
+  // The plainest way, if the planner ever stumbles over a strange text: every paragraph on its own slides
+  function plainPlans(text, opts = {}) {
+    const paras = String(text || '').split(/\n+/).map(s => s.trim()).filter(Boolean); if (!paras.length) return [];
+    const first = wordsOf(paras[0]) <= 14 ? paras.shift() : '';
+    return [...(first ? [{ layout: 'title', kicker: 'Sunday Message', title: first, sub: '' }] : []), ...paras.flatMap(x => chunkSentences(x, opts.maxWords || 28).map(c => ({ layout: 'text', kicker: '', title: first, text: c })))];
   }
 
   // Splits long verse plans into several slides (by verse when we have the verses)
@@ -921,11 +1013,11 @@
         continue;
       }
       if (p.layout === 'steps' && (p.items || []).length > 5) {
-        evenGroups(p.items, maxPts, Math.round(max * 1.6)).forEach((g, k) => add('list', { ...p, items: g, pic: k ? undefined : p.pic }));
+        evenGroups(p.items, maxPts, Math.round(max * 1.6)).forEach((g, k, all) => add('list', { ...p, items: g, start: all.slice(0, k).flat().length, pic: k ? undefined : p.pic }));
         continue;
       }
       if ((p.layout === 'list' || p.layout === 'points') && (p.items || p.points || []).length > maxPts + 1) {
-        evenGroups(p.items || p.points, maxPts, Math.round(max * 1.6)).forEach((g, k) => add('list', { ...p, items: g, pic: k ? undefined : p.pic }));
+        evenGroups(p.items || p.points, maxPts, Math.round(max * 1.6)).forEach((g, k, all) => add('list', { ...p, items: g, start: all.slice(0, k).flat().length, pic: k ? undefined : p.pic }));
         continue;
       }
       if ((p.layout === 'cards' || p.layout === 'overview') && (p.cards || []).length > 4) {
@@ -1060,5 +1152,5 @@ How to design the deck:
     return plans;
   }
 
-  root.Sermon = { DESIGNS, STYLES, FONTS, designById, addDesign, makeDesign, guessDesign, restyle, sigOf, applyDesign, roleStyle, LAYOUTS, LAYOUT_NAMES, makeSlide, PIC_PLACES, canPic, withPicture, choosePictures, planSermon, buildFromPlans, aiMessages, parseAi, sentences, chunkSentences, uid, wordsOf };
+  root.Sermon = { DESIGNS, STYLES, FONTS, designById, addDesign, makeDesign, guessDesign, restyle, sigOf, applyDesign, roleStyle, LAYOUTS, LAYOUT_NAMES, makeSlide, PIC_PLACES, canPic, withPicture, choosePictures, planSermon, plainPlans, buildFromPlans, aiMessages, parseAi, sentences, chunkSentences, uid, wordsOf };
 })(typeof window !== 'undefined' ? window : globalThis);
