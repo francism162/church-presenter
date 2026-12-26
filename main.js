@@ -854,6 +854,15 @@ function registerSermonIpc() {
     await exportPptx(deck, r.filePath, (i, n) => sendOperator('sermon:exportProgress', { i, n }));
     return r.filePath;
   });
+  // every word on the slides as a Word document (no pictures)
+  ipcMain.handle('sermon:exportWord', async (e, title, blocks) => {
+    const r = await dialog.showSaveDialog(operatorWin, { title: 'Save as Word', defaultPath: path.join(sermonsDir(), safeFileName(title) + '.docx'), filters: [{ name: 'Word document', extensions: ['docx'] }] });
+    if (r.canceled) return null;
+    const buf = await require('./wordfile').wordFile(title, blocks);
+    try { fs.writeFileSync(r.filePath, buf); }
+    catch (err) { throw ['EBUSY', 'EPERM', 'EACCES'].includes(err.code) ? new Error('That file is open in Word. Close it there, or save with another name.') : err; }
+    return r.filePath;
+  });
   // Worship tab: the songs in the worship slots as one PowerPoint file (a backup if Praisenter cannot run)
   ipcMain.handle('worship:exportPptx', async (e, set) => {
     const d = new Date(), name = `Worship songs ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -903,10 +912,13 @@ async function exportPptx(deck, file, onProgress) {
           ps.addShape(sh === 'ellipse' ? pres.ShapeType.ellipse : sh === 'round' ? pres.ShapeType.roundRect : pres.ShapeType.rect, opts);
         } else if (el.type === 'image') {
           if (!el.src) continue;
-          const o = { ...base, sizing: { type: el.fit === 'contain' ? 'contain' : 'cover', w: base.w, h: base.h } };
+          // cut to its box here, because PowerPoint would stretch it
+          const pic = await win.webContents.executeJavaScript(`exportPicture(${JSON.stringify({ src: el.src, x: el.x, y: el.y, w: el.w, h: el.h, fit: el.fit, pos: el.pos, radius: el.radius })})`).catch(() => null);
+          if (!pic) continue;
+          const o = { x: IN(pic.x), y: IN(pic.y), w: IN(pic.w), h: IN(pic.h), rotate: el.rot || 0, data: pic.data.replace(/^data:/, '') };
           if (transparency) o.transparency = transparency;
-          if (/^data:/.test(el.src)) o.data = el.src.replace(/^data:/, ''); else o.path = el.src;
           ps.addImage(o);
+          if (el.strokeW) ps.addShape(el.radius ? pres.ShapeType.roundRect : pres.ShapeType.rect, { ...base, fill: { type: 'none' }, line: { color: hex(el.stroke, 'FFFFFF'), width: PT(el.strokeW) }, ...(el.radius ? { rectRadius: IN(Math.min(el.radius, Math.min(el.w, el.h) / 2)) } : {}) });
         } else if (el.type === 'text') {
           const t = info.texts[el.id]; if (!t) continue;
           const color = hex(el.color, 'FFFFFF');

@@ -17,6 +17,7 @@
       "build/icon.png",
       "folders.js",
       "main.js",
+      "wordfile.js",
       "preload.js",
       "src/**",
       "data/**",
@@ -32,6 +33,11 @@
       "!node_modules/pptxgenjs/dist/pptxgen.min.js",
       "!node_modules/pptxgenjs/dist/pptxgen.es.js",
       "!node_modules/pptxgenjs/types/**",
+      "!node_modules/docx/dist/*.iife.js",
+      "!node_modules/docx/dist/*.umd.cjs",
+      "!node_modules/docx/dist/*.mjs",
+      "!node_modules/docx/dist/**/*.d.ts",
+      "!node_modules/docx/dist/**/*.d.cts",
       "!**/*.map"
     ],
     "asarUnpack": [
@@ -69,6 +75,7 @@
     ]
   },
   "dependencies": {
+    "docx": "^9.21.0",
     "jszip": "^3.10.2",
     "pdfjs-dist": "^5.7.284",
     "pptxgenjs": "^4.0.1"

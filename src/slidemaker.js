@@ -1,5 +1,5 @@
 // Slide Maker: build simple sermon slides inside Praisenter (PPT tab).
-/* global Sermon, SlideRender, Backgrounds, S, bridge, toast, esc, FONTS, showItem, goLive, pushOutput, libAddFile, libFindPath, renderMediaList, getVerses, ensureStructure, langOf, refText, openSettings */
+/* global Pictures, WordOutline, Sermon, SlideRender, Backgrounds, S, bridge, toast, esc, FONTS, showItem, goLive, pushOutput, libAddFile, libFindPath, renderMediaList, getVerses, ensureStructure, langOf, refText, openSettings */
 const SM = (() => {
   const W = 1920, H = 1080;
   const $ = (s) => document.querySelector(s);
@@ -281,7 +281,7 @@ const SM = (() => {
     const [s] = deck.slides.splice(from, 1); deck.slides.splice(to, 0, s);
     cur = to; changed(true); go(cur);
   }
-  function addSlide(layout) {
+  function addSlide(layout, place) {
     endEdit(); pushUndo();
     const P = {
       title: { kicker: 'Sunday Message', title: 'Sermon Title', sub: "Preacher's name · Date" }, section: { kicker: 'Point 1', title: 'Main point', sub: 'Supporting verses' },
@@ -296,6 +296,12 @@ const SM = (() => {
       bigword: { kicker: 'Point 1', title: 'Grace', text: 'One short line that explains the word.' },
       statement: { text: 'A short, strong sentence.' }, quote: { text: 'Type the quote here', by: 'Name' }, blank: {},
     }[layout] || {};
+    if (place) {
+      // a preset with a picture: a sample picture is already there, one click changes it
+      if (layout === 'text' && (place === 'wide' || place === 'strip')) delete P.verses;
+      const x = Pictures.pick({ title: 'sunrise', section: 'mountains', verse: 'bible', list: 'path', quote: 'candles', statement: 'light', question: 'friends', bigword: 'sky' }[layout] || 'cross', '', usedPictures(), place === 'wide' || place === 'strip');
+      if (x) P.pic = { src: x.src, place };
+    }
     const s = Sermon.makeSlide(layout, P, deck.design);
     deck.slides.splice(cur + 1, 0, s); cur++;
     changed(true); go(cur);
@@ -384,8 +390,9 @@ const SM = (() => {
   // ---------------------------------------------------------------- properties panel (right)
   const SW = ['#ffffff', '#000000', '#ffd479', '#ff9466', '#e74c3c', '#8fd8ff', '#1d63d8', '#b9f2a8', '#e4c6ff', '#33240f'];
   function swatches(k) { return `<div class="smsw" data-k="${k}">` + SW.map(c => `<span style="background:${c}" data-c="${c}"></span>`).join('') + `<input type="color" data-k="${k}"></div>`; }
+  let sliding = false;       // a slider in the panel is being dragged: do not rebuild the panel under the mouse
   function renderProps() {
-    const p = $('#smProps'); if (!deck) return;
+    const p = $('#smProps'); if (!deck || sliding) return;
     const e = sel && elById(sel);
     const fontOpts = FONTS.map(f => `<option style="font-family:'${f}'">${f}</option>`).join('');
     const arrange = `<h4>Arrange</h4><div class="row">
@@ -394,19 +401,28 @@ const SM = (() => {
       <div class="row"><button class="btn small" data-a="dup">⧉ Duplicate</button><button class="btn small" data-a="copy">Copy</button><button class="btn small danger" data-a="del">🗑 Delete</button></div>
       <p class="hint">Drag to move (hold Alt to stop snapping). Drag the corners to resize. Arrow keys move it a little.</p>`;
     if (!e) {
+      const pl = slide().plan, hasPic = slidePic(slide());
+      const picPart = pl && Sermon.canPic(pl.layout) ? `<h4>Picture on this slide</h4>${placeButtons(hasPic && pl.pic ? pl.pic.place : '')}
+        ${hasPic ? '<div class="row"><button class="btn small" data-a="picchange">🖼 Change picture…</button><button class="btn small" data-a="picoff">Remove picture</button></div>' : '<p class="hint">Click where the picture should be, then choose one.</p>'}` : '';
       p.innerHTML = `<h4>Slide background</h4><div class="smbg" id="smBgGrid"></div>
-        <div class="row"><label>Plain colour<input type="color" data-k="bgc"></label><button class="btn small" data-a="bgpic">🖼 My picture…</button></div>
+        <div class="row"><label>Plain colour<input type="color" data-k="bgc"></label><button class="btn small" data-a="bgpic">🖼 Picture…</button></div>
         <label>Darken background<input type="range" data-k="bgDim" min="0" max="0.85" step="0.05"></label>
         <button class="btn small" data-a="bgall">Use this background on all slides</button>
+        ${picPart}
         <h4>Layout</h4><p class="hint">Click a text box, shape or picture on the slide to change it. Double-click text to type.</p>
         <button class="btn small" data-a="relayout">✨ Re-apply the design to this slide</button>`;
       buildBgGrid();
       const s = slide();
+      p.querySelectorAll('[data-place]').forEach(b => { b.onclick = () => { const o = slidePic(s); if (o) setSlidePicture(o.src, b.dataset.place); else choosePicture(src => setSlidePicture(src, b.dataset.place)); }; });
+      if (hasPic && picPart) {
+        p.querySelector('[data-a=picchange]').onclick = () => choosePicture(src => { sel = hasPic.id; changePicture(src); sel = null; drawSel(); renderProps(); }, hasPic.src);
+        p.querySelector('[data-a=picoff]').onclick = () => setSlidePicture(null);
+      }
       p.querySelector('[data-k=bgc]').value = (s.bg && s.bg.bg) || '#000000';
       p.querySelector('[data-k=bgDim]').value = (s.bg && s.bg.bgDim) || 0;
       p.querySelector('[data-k=bgc]').oninput = (ev) => { pushUndoSoft(); s.bg = { ...s.bg, background: 'solid', bg: ev.target.value }; changed(); };
       p.querySelector('[data-k=bgDim]').oninput = (ev) => { pushUndoSoft(); s.bg = { ...s.bg, bgDim: parseFloat(ev.target.value) }; changed(); };
-      p.querySelector('[data-a=bgpic]').onclick = async () => { const f = await bridge.invoke('media:pickImage'); if (!f) return; const url = await shrinkImage(f, 1920, 1080, true); pushUndo(); s.bg = { background: 'image', bgImage: url, bgDim: 0.35 }; changed(); };
+      p.querySelector('[data-a=bgpic]').onclick = () => choosePicture(url => { pushUndo(); s.bg = { background: 'image', bgImage: url, bgDim: 0.35 }; changed(); }, s.bg && s.bg.bgImage);
       p.querySelector('[data-a=bgall]').onclick = () => { pushUndo(); deck.slides.forEach(x => { x.bg = clone(s.bg); x.rev = (x.rev || 0) + 1; }); changed(true); toast('Background used on all slides'); };
       p.querySelector('[data-a=relayout]').onclick = () => { pushUndo(); Sermon.applyDesign(s, deck.design); changed(); };
       return;
@@ -487,12 +503,16 @@ const SM = (() => {
       if (q('h')) { q('h').value = e.h; q('h').oninput = (ev) => set({ h: parseInt(ev.target.value) }, true); }
       if (q('radius')) { q('radius').value = e.radius ?? (sh === 'round' ? 36 : 0); q('radius').oninput = (ev) => set({ radius: parseInt(ev.target.value), shape: parseInt(ev.target.value) ? 'round' : 'rect' }, true); }
     } else if (e.type === 'image') {
+      const inPlan = e.role === 'pic' && slide().plan && slide().plan.pic && Sermon.canPic(slide().plan.layout);
       p.innerHTML = `<h4>Picture</h4>
+        <div class="row"><button class="btn small primary" data-a="replace">🖼 Change picture…</button><button class="btn small" data-a="remove">Remove picture</button></div>
+        ${inPlan ? '<label>Where the picture is</label>' + placeButtons(slide().plan.pic.place) : ''}
         <div class="row"><button class="btn small" data-fit="cover">Fill the box</button><button class="btn small" data-fit="contain">Show whole picture</button></div>
+        ${(e.fit || 'cover') === 'cover' ? `<label>Move the picture inside the box: left / right<input type="range" data-k="px" min="0" max="100"></label>
+        <label>up / down<input type="range" data-k="py" min="0" max="100"></label>` : ''}
         <label>See-through<input type="range" data-k="opacity" min="0.05" max="1" step="0.05"></label>
         <label>Round corners<input type="range" data-k="radius" min="0" max="300" step="2"></label>
         <div class="row"><label class="check"><input type="checkbox" data-k="hasStroke"> Border</label><input type="color" data-k="stroke"></div>
-        <button class="btn small" data-a="replace">🖼 Change picture…</button>
         <button class="btn small" data-a="asbg">Use as the slide background</button>` + arrange;
       const q = (k) => p.querySelector(`[data-k="${k}"]`);
       p.querySelectorAll('[data-fit]').forEach(b => { b.classList.toggle('on', (e.fit || 'cover') === b.dataset.fit); b.onclick = () => set({ fit: b.dataset.fit }); });
@@ -501,7 +521,12 @@ const SM = (() => {
       q('hasStroke').checked = !!e.strokeW; q('stroke').value = e.stroke || '#ffffff';
       q('hasStroke').onchange = (ev) => set({ strokeW: ev.target.checked ? 8 : 0, stroke: q('stroke').value });
       q('stroke').oninput = (ev) => set({ stroke: ev.target.value, strokeW: e.strokeW || 8 }, true);
-      p.querySelector('[data-a=replace]').onclick = async () => { const f = await bridge.invoke('media:pickImage'); if (!f) return; set({ src: await shrinkImage(f, 1920, 1080) }); };
+      const pos = e.pos || [50, 50];
+      const move = (np) => { if (inPlan) slide().plan.pic.pos = np; set({ pos: np }, true); };
+      if (q('px')) { q('px').value = pos[0]; q('py').value = pos[1]; q('px').oninput = (ev) => move([+ev.target.value, (e.pos || pos)[1]]); q('py').oninput = (ev) => move([(e.pos || pos)[0], +ev.target.value]); }
+      p.querySelectorAll('[data-place]').forEach(b => { b.onclick = () => setSlidePicture(e.src, b.dataset.place); });
+      p.querySelector('[data-a=replace]').onclick = () => choosePicture(changePicture, e.src);
+      p.querySelector('[data-a=remove]').onclick = () => { if (!(inPlan && setSlidePicture(null))) deleteEl(); };
       p.querySelector('[data-a=asbg]').onclick = () => { pushUndo(); slide().bg = { background: 'image', bgImage: e.src, bgDim: 0.35 }; slide().els = slide().els.filter(x => x !== e); sel = null; changed(); };
     }
     p.querySelectorAll('[data-a]').forEach(b => {
@@ -514,6 +539,15 @@ const SM = (() => {
       };
       if (acts[a]) b.onclick = acts[a];
     });
+  }
+  // another picture in the same box
+  function changePicture(src) {
+    const e = sel && elById(sel); if (!e) return;
+    const s = slide(), pos = Pictures.posFor(src, e.w, e.h);
+    pushUndo();
+    if (e.role === 'pic' && s.plan && s.plan.pic) s.plan.pic = { src, place: s.plan.pic.place };
+    e.src = src; if (pos) e.pos = pos; else delete e.pos;
+    changed();
   }
   // change the selected element
   function set(patch, soft) {
@@ -591,16 +625,64 @@ const SM = (() => {
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     return isPng ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.9);
   }
-  async function addPicture() {
-    const f = await bridge.invoke('media:pickImage'); if (!f) return;
+  const addPicture = () => { endEdit(); choosePicture(placePicture); };
+  async function placePicture(src) {
     try {
-      const src = await shrinkImage(f, 1920, 1080);
-      const img = new Image(); img.src = src; await img.decode();
+      const img = new Image(); img.src = SlideRender.fileUrl(src); await img.decode();
       const r = Math.min(900 / img.naturalWidth, 700 / img.naturalHeight, 1);
       const w = Math.round(img.naturalWidth * r), h = Math.round(img.naturalHeight * r);
       addEl({ type: 'image', src, x: Math.round((W - w) / 2), y: Math.round((H - h) / 2), w, h, fit: 'cover', radius: 0 });
     } catch (err) { toast('Could not use that picture: ' + (err.message || err), true); }
   }
+  // ---------------------------------------------------------------- the stored pictures
+  const usedPictures = () => new Set(deck.slides.flatMap(s => (s.els || []).filter(e => e.type === 'image' && /^stock:/.test(e.src || '')).map(e => e.src)));
+  let pickDone = null, pickCat = '';
+  // Opens the chooser. done(src) gets "stock:…" or the picture from the computer.
+  function choosePicture(done, now) {
+    pickDone = done;
+    const cur0 = Pictures.get(now);
+    if (cur0) pickCat = cur0.cat; else if (!pickCat) pickCat = 'cross';
+    $('#smPicFind').value = '';
+    $('#smPicPanel').classList.remove('hidden');
+    drawPictures(now);
+    setTimeout(() => $('#smPicFind').focus(), 0);
+  }
+  function drawPictures(now) {
+    const q = $('#smPicFind').value.trim();
+    const cats = $('#smPicCats'), grid = $('#smPicGrid');
+    const at = cats.scrollTop;
+    cats.innerHTML = Pictures.GROUPS.map(g => `<button data-c="${g[0]}" class="${!q && g[0] === pickCat ? 'on' : ''}">${esc(g[1])} <span>${Pictures.inCategory(g[0]).length}</span></button>`).join('');
+    cats.scrollTop = at;
+    const on = cats.querySelector('.on'); if (on && now) on.scrollIntoView({ block: 'nearest' });
+    cats.querySelectorAll('button').forEach(b => { b.onclick = () => { pickCat = b.dataset.c; $('#smPicFind').value = ''; drawPictures(); }; });
+    const list = q ? Pictures.search(q).slice(0, 60) : Pictures.inCategory(pickCat);
+    grid.scrollTop = 0;
+    grid.innerHTML = list.length ? '' : '<p class="hint">No stored picture fits that word. Try another word, or use a picture from your computer.</p>';
+    list.forEach(p => {
+      const b = document.createElement('button'); b.title = Pictures.NAME[p.cat]; b.className = p.src === now ? 'on' : '';
+      const im = document.createElement('img'); im.loading = 'lazy'; im.src = SlideRender.fileUrl(p.src); b.appendChild(im);
+      b.onclick = () => pickedPicture(p.src);
+      grid.appendChild(b);
+    });
+  }
+  function pickedPicture(src) { const f = pickDone; closePictures(); if (f && src) f(src); }
+  function closePictures() { pickDone = null; $('#smPicPanel').classList.add('hidden'); $('#smPicGrid').innerHTML = ''; }
+  async function pictureFromFile() {
+    const f = await bridge.invoke('media:pickImage'); if (!f) return;
+    try { pickedPicture(await shrinkImage(f, 1920, 1080)); } catch (err) { toast('Could not use that picture: ' + (err.message || err), true); }
+  }
+  const slidePic = (s) => (s.els || []).find(e => e.type === 'image' && e.role === 'pic');
+  // put a picture on this slide, move it to another place, or take it off (the words make room or spread out again)
+  function setSlidePicture(src, place) {
+    const s = slide(), old = slidePic(s);
+    const pic = src ? { src, place: place || (s.plan && s.plan.pic && s.plan.pic.place) || 'right', ...(old && old.src === src && s.plan && s.plan.pic && s.plan.pic.place === place && old.pos ? { pos: old.pos } : {}) } : null;
+    const n = Sermon.withPicture(s, pic, deck.design);
+    if (!n) return false;
+    pushUndo(); deck.slides[cur] = n; sel = null; changed(true);
+    return true;
+  }
+  const placeButtons = (now) => `<div class="smplaces">` + Object.entries(Sermon.PIC_PLACES).map(([k, name]) => `<button class="btn small${k === now ? ' on' : ''}" data-place="${k}" title="${esc(name)}"><i class="smplace ${k}"></i></button>`).join('') + `</div>`;
+
   // Bible verses from the Bible versions in the app
   async function lookup(ref) {
     let id = S.settings.bibleMain;
@@ -650,6 +732,8 @@ const SM = (() => {
     $('#smSermonPanel').classList.remove('hidden');
     $('#smSDesign').innerHTML = '<option value="auto">✨ Match my wishes (the AI picks the colours)</option>' + designOptions();
     $('#smSBible').textContent = S.settings.bibleMain;
+    $('#smPicCount').textContent = Pictures.LIST.length;
+    $('#smPics').checked = localStorage.getItem('smPics') !== '0';
     const fresh = deck.slides.length <= 1;
     $$('input[name=smWhere]').forEach(r => { r.checked = r.value === (fresh ? 'replace' : 'after'); });
     $('#smSMsg').textContent = '';
@@ -676,7 +760,7 @@ const SM = (() => {
         const say = () => { msg.textContent = `✨ The AI is reading the sermon and planning the slides… ${Math.round((Date.now() - t0) / 1000)}s (this can take up to 2 minutes)`; };
         say(); tick = setInterval(say, 1000);
         let r;
-        try { r = await bridge.invoke('ai:chat', Sermon.aiMessages(text, { maxWords: max, shorten: $('#smShorten').checked, prefs, aiDesign: auto }), { json: true, maxTokens: 16000, waitMs: 150000 }); }
+        try { r = await bridge.invoke('ai:chat', Sermon.aiMessages(text, { maxWords: max, shorten: $('#smShorten').checked, prefs, aiDesign: auto, pictures: $('#smPics').checked }), { json: true, maxTokens: 16000, waitMs: 150000 }); }
         catch (e) { r = { error: String(e.message || e) }; }
         clearInterval(tick); tick = null;
         if (r.error === 'nokey') { fail('The AI needs a free key first. Open <b>⚙ Settings → 💬 Chatbot</b> and add one.'); return; }
@@ -702,12 +786,15 @@ const SM = (() => {
       }
       if (!plans.length) { msg.textContent = 'Nothing to make slides from.'; return; }
       msg.textContent = 'Making slides…';
+      const replacing = document.querySelector('input[name=smWhere]:checked').value === 'replace';
+      if ($('#smPics').checked) Sermon.choosePictures(plans, { maxWords: max, used: replacing ? [] : usedPictures() });
+      else plans.forEach(p => { delete p.wish; });
       const slides = await Sermon.buildFromPlans(plans, design, { maxWords: max, lookup: $('#smFillVerses').checked ? lookup : null });
       pushUndo();
       deck.design = design; $('#smDesign').innerHTML = designOptions(); $('#smDesign').value = design;
       const title = plans[0] && plans[0].layout === 'title' ? plans[0].title : '';
       let from;
-      if (document.querySelector('input[name=smWhere]:checked').value === 'replace') { deck.slides = slides; from = 0; if (title && (!deck.title || /^New Sermon$/.test(deck.title))) { deck.title = title; $('#smTitle').value = title; } }
+      if (replacing) { deck.slides = slides; from = 0; if (title && (!deck.title || /^New Sermon$/.test(deck.title))) { deck.title = title; $('#smTitle').value = title; } }
       else { from = cur + 1; deck.slides.splice(from, 0, ...slides); }
       const extra = fixOverflow([from, from + slides.length]);
       cur = from;
@@ -753,6 +840,17 @@ const SM = (() => {
       if (f) toast('Saved as PowerPoint: ' + f.split(/[\\/]/).pop());
     } catch (err) { toast('Could not make the PowerPoint file: ' + String(err.message || err).replace(/^Error invoking remote method[^:]*: (Error: )?/, ''), true); }
   }
+  // every word on the slides in an organised Word document
+  async function exportWord() {
+    endEdit();
+    deck.title = $('#smTitle').value.trim() || deck.title;
+    const blocks = WordOutline.outline(deck);
+    if (!blocks.length) { toast('There are no words on these slides yet.'); return; }
+    try {
+      const f = await bridge.invoke('sermon:exportWord', deck.title || 'Sermon', blocks);
+      if (f) toast('Saved as Word: ' + f.split(/[\\/]/).pop());
+    } catch (err) { toast('Could not make the Word file: ' + String(err.message || err).replace(/^Error invoking remote method[^:]*: (Error: )?/, ''), true); }
+  }
   async function present() {
     endEdit();
     if (path && dirty) await save(false);
@@ -771,6 +869,7 @@ const SM = (() => {
     $('#smModal').classList.add('hidden');
     $('#smSermonPanel').classList.add('hidden');
     $('#smVersePanel').classList.add('hidden');
+    closePictures();
   }
   function open(d, file) {
     deck = d ? clone(d) : newDeck();
@@ -798,6 +897,7 @@ const SM = (() => {
     const tag = (e.target.tagName || '').toLowerCase();
     const typing = editing || e.target.isContentEditable;
     const ctrl = e.ctrlKey || e.metaKey;
+    if (!$('#smPicPanel').classList.contains('hidden')) { if (e.key === 'Escape') closePictures(); return; }
     if (e.key === 'Escape') {
       if (!$('#smSermonPanel').classList.contains('hidden')) { $('#smSermonPanel').classList.add('hidden'); return; }
       if (!$('#smVersePanel').classList.contains('hidden')) { $('#smVersePanel').classList.add('hidden'); return; }
@@ -833,6 +933,7 @@ const SM = (() => {
     $('#smSave').onclick = () => save(!path);
     $('#smSaveAs').onclick = () => save(true);
     $('#smPptx').onclick = exportPptx;
+    $('#smWord').onclick = exportWord;
     $('#smPresent').onclick = present;
     $('#smUndo').onclick = undo; $('#smRedo').onclick = redoIt;
     $('#smTitle').oninput = () => { deck.title = $('#smTitle').value; dirty = true; updBar(); if (path) { clearTimeout(saveTimer); saveTimer = setTimeout(() => save(false), 1500); } };
@@ -853,8 +954,12 @@ const SM = (() => {
     $('#smFixAll').onclick = () => { endEdit(); pushUndo(); const n = fixOverflow(); changed(true); go(cur); toast(n ? `Moved the extra text onto ${n} new slide(s).` : 'Every slide already fits.'); };
     $('#smSplit').onclick = () => { endEdit(); pushUndo(); if (splitSlideAt(cur)) { changed(true); go(cur); toast('Split into two slides'); } else toast('This slide cannot be split further.'); };
     $('#smAddSlide').onclick = (ev) => { ev.stopPropagation(); $('#smLayoutMenu').classList.toggle('hidden'); };
-    $('#smLayoutMenu').innerHTML = Object.entries(Sermon.LAYOUT_NAMES).map(([k, n]) => `<button data-l="${k}">${n}</button>`).join('');
-    $$('#smLayoutMenu button').forEach(b => b.onclick = () => { $('#smLayoutMenu').classList.add('hidden'); addSlide(b.dataset.l); });
+    const PRESETS = [['title', 'right', 'Title, picture on the right'], ['title', 'wide', 'Title, wide picture on top'], ['section', 'right', 'Big heading, picture on the right'], ['section', 'wide', 'Big heading, wide picture on top'],
+      ['text', 'right', 'Text, picture on the right'], ['text', 'frame', 'Text, framed picture'], ['text', 'wide', 'Text, wide picture on top'], ['text', 'strip', 'Text, wide picture in the middle'],
+      ['verse', 'right', 'Bible verse, picture on the right'], ['verse', 'strip', 'Bible verse, wide picture'], ['list', 'frame', 'Numbered list, framed picture'], ['question', 'right', 'Question, picture on the right'], ['quote', 'right', 'Quote, picture on the right'], ['statement', 'wide', 'Big statement, wide picture']];
+    $('#smLayoutMenu').innerHTML = `<div class="cols"><div class="col"><div class="head">Without a picture</div>${Object.entries(Sermon.LAYOUT_NAMES).map(([k, n]) => `<button data-l="${k}">${n}</button>`).join('')}</div>
+      <div class="col"><div class="head">With a picture</div>${PRESETS.map(([k, pl, n]) => `<button class="pl" data-l="${k}" data-p="${pl}"><i class="smplace ${pl}"></i>${n}</button>`).join('')}</div></div>`;
+    $$('#smLayoutMenu button').forEach(b => b.onclick = () => { $('#smLayoutMenu').classList.add('hidden'); addSlide(b.dataset.l, b.dataset.p); });
     document.addEventListener('click', () => $('#smLayoutMenu').classList.add('hidden'));
     $('#smDupSlide').onclick = dupSlide; $('#smDelSlide').onclick = delSlide;
     $('#smInsText').onclick = addText;
@@ -862,6 +967,12 @@ const SM = (() => {
     $('#smInsCircle').onclick = () => addShape('ellipse');
     $('#smInsLine').onclick = () => addShape('line');
     $('#smInsPic').onclick = addPicture;
+    $('#smPicFind').oninput = () => drawPictures();
+    $('#smPicFile').onclick = pictureFromFile;
+    $('#smPicCancel').onclick = closePictures;
+    $('#smPics').onchange = () => localStorage.setItem('smPics', $('#smPics').checked ? '1' : '0');
+    $('#smProps').addEventListener('pointerdown', (ev) => { sliding = ev.target.type === 'range'; });
+    window.addEventListener('pointerup', () => { sliding = false; });
     $('#smInsVerse').onclick = () => { $('#smVersePanel').classList.remove('hidden'); $('#smVerseBible').textContent = S.settings.bibleMain; $('#smVerseRef').focus(); $('#smVerseRef').select(); };
     $('#smVerseAdd').onclick = addVerse;
     $('#smVerseCancel').onclick = () => $('#smVersePanel').classList.add('hidden');

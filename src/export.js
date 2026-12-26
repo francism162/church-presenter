@@ -34,6 +34,26 @@ window.exportRender = async function (slide) {
   return { texts };
 };
 
+// A picture cut to its box exactly as the slide shows it (never stretched), as something PowerPoint can open.
+window.exportPicture = async function (e) {
+  const blob = await (await fetch(SlideRender.fileUrl(e.src))).blob();
+  const img = await createImageBitmap(blob);
+  const c = document.createElement('canvas');
+  const contain = e.fit === 'contain', box = e.w / e.h, ratio = img.width / img.height;
+  let sw = img.width, sh = img.height, out = { x: e.x, y: e.y, w: e.w, h: e.h };
+  if (contain) {
+    if (ratio > box) { out.h = e.w / ratio; out.y += (e.h - out.h) / 2; } else { out.w = e.h * ratio; out.x += (e.w - out.w) / 2; }
+  } else if (ratio > box) sw = sh * box; else sh = sw / box;
+  const [px, py] = e.pos || [50, 50], sx = (img.width - sw) * px / 100, sy = (img.height - sh) * py / 100;
+  const k = Math.min(1, 1920 / sw, 1.5 * out.w / sw);
+  c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+  const g = c.getContext('2d'), r = Math.min(e.radius || 0, out.w / 2, out.h / 2) * c.width / out.w;
+  if (r > 0) { g.beginPath(); g.roundRect(0, 0, c.width, c.height, r); g.clip(); }
+  g.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  const seeThrough = r > 0 || /png|webp|gif|svg/.test(blob.type) && !/^stock:/.test(e.src);
+  return { ...out, data: seeThrough ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.88) };
+};
+
 // Used by the Worship tab's "Save as PowerPoint": draws one song slide the way the projector shows it.
 // Returns the text boxes (position, font, size, colour) so they stay editable in PowerPoint.
 window.exportSongRender = async function (slide, theme) {

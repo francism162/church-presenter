@@ -303,11 +303,12 @@
     <label class="smlab" title="No text on these slides will be smaller than this. Text that does not fit goes onto a new slide.">Smallest text <input id="smMin" type="number" min="0" max="200" step="2" placeholder="none"> px</label>
     <span class="grow"></span>
     <span id="smStatus" class="hint"></span>
-    <button id="smUndo" class="btn small" title="Undo (Ctrl+Z)">↶ Undo</button>
-    <button id="smRedo" class="btn small" title="Redo (Ctrl+Y)">↷ Redo</button>
+    <button id="smUndo" class="btn small" title="Undo (Ctrl+Z)">↶</button>
+    <button id="smRedo" class="btn small" title="Redo (Ctrl+Y)">↷</button>
     <button id="smSave" class="btn small" title="Save (Ctrl+S)">💾 Save</button>
     <button id="smSaveAs" class="btn small" title="Save a copy with another name">Save as…</button>
-    <button id="smPptx" class="btn small" title="Make a PowerPoint (.pptx) file of these slides">⬇ Save as PowerPoint</button>
+    <button id="smPptx" class="btn small" title="Make a PowerPoint (.pptx) file of these slides">⬇ PowerPoint</button>
+    <button id="smWord" class="btn small" title="Put every word on these slides into an organised Word (.docx) document, without the pictures">📄 Word document</button>
     <button id="smPresent" class="btn primary" title="Show these slides on the projector, starting with this one">▶ Present</button>
     <button id="smClose" class="btn small">✕ Close</button>
   </div>
@@ -361,6 +362,9 @@
       <label class="check"><input type="checkbox" id="smFillVerses" checked> Fill in Bible verses from <b id="smSBible"></b> when only the reference is written</label>
       <label class="check" title="Only for the AI button"><input type="checkbox" id="smShorten"> Let the AI shorten long paragraphs (uses your own words)</label>
     </div>
+    <div class="row">
+      <label class="check" title="Only some slides get a picture. You can change or remove any picture afterwards."><input type="checkbox" id="smPics" checked> 🖼 Add pictures that fit the words to some of the slides (from the <b id="smPicCount"></b> pictures stored in Praisenter; no internet needed)</label>
+    </div>
     <p id="smSMsg" class="hint smmsg"></p>
     <div class="row end">
       <button id="smSChat" class="btn small" title="The AI uses the same free key as the Chat tab">⚙ AI settings</button>
@@ -369,6 +373,11 @@
       <button id="smSAI" class="btn" title="Uses the free AI from the Chat tab to plan the slides (needs internet)">✨ Make slides with AI</button>
       <button id="smSMake" class="btn primary" title="Works without internet">Make slides</button>
     </div>
+  </div></div>
+
+  <div id="smPicPanel" class="smpanel hidden"><div class="dialog wide smpicdlg">
+    <div class="row"><h3>🖼 Choose a picture</h3><span class="grow"></span><input id="smPicFind" class="search" placeholder="Search: cross, prayer, storm…"><button id="smPicFile" class="btn small">📁 From my computer…</button><button id="smPicCancel" class="btn small">✕ Close</button></div>
+    <div class="smpicbody"><div id="smPicCats" class="smpiccats"></div><div id="smPicGrid" class="smpicgrid"></div></div>
   </div></div>
 
   <div id="smVersePanel" class="smpanel hidden"><div class="dialog" style="width:520px">
@@ -383,7 +392,10 @@
 <script src="songmodel.js"></script>
 <script src="backgrounds.js"></script>
 <script src="render.js"></script>
+<script src="picturelist.js"></script>
+<script src="pictures.js"></script>
 <script src="sermon.js"></script>
+<script src="wordoutline.js"></script>
 <script src="slidemaker.js"></script>
 <script src="operator.js"></script>
 </body></html>

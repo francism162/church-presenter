@@ -1,8 +1,11 @@
 // Shared slide renderer used by the projector window and the operator previews.
 // Everything is laid out on a 1920x1080 "stage"; previews scale the stage down with CSS.
 (function (root) {
+  // the stored pictures: "stock:cross-03" is data/pictures/cross/cross-03.webp
+  const PICS = (() => { try { return new URL('../data/pictures/', location.href).href; } catch { return '../data/pictures/'; } })();
   function fileUrl(p) {
     if (!p) return '';
+    if (/^stock:[a-z0-9-]+$/.test(p)) { const id = p.slice(6); return PICS + id.replace(/-\d+$/, '') + '/' + id + '.webp'; }
     if (/^(data:|https?:|file:)/.test(p)) return p;
     return 'file:///' + p.replace(/\\/g, '/').replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/').replace(/^([A-Za-z])%3A/, '$1:');
   }
@@ -104,6 +107,7 @@
     } else if (e.type === 'image') {
       const img = el('img'); img.src = fileUrl(e.src); img.draggable = false;
       img.style.objectFit = e.fit || 'cover';
+      if (e.pos) img.style.objectPosition = `${e.pos[0]}% ${e.pos[1]}%`;   // which part of a cropped picture is shown
       d.style.borderRadius = (e.radius || 0) + 'px';
       if (e.stroke && e.strokeW) d.style.border = `${e.strokeW}px solid ${e.stroke}`;
       d.appendChild(img);

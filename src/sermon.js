@@ -360,13 +360,187 @@
   LAYOUTS.content = (p, D) => LAYOUTS.text({ kicker: p.kicker || '', title: p.header || p.title || '', text: p.text, lead: p.lead, verses: p.verses }, D);
   LAYOUTS.points = (p) => LAYOUTS.list({ kicker: p.kicker || '', title: p.header || p.title || '', items: p.points || p.items || [] });
   const LAYOUT_NAMES = { title: 'Title', section: 'Big heading (main point)', overview: 'Big idea + idea boxes', cards: 'Idea boxes', list: 'Numbered list', text: 'Heading + text in a box', verse: 'Bible verse', question: 'Question', compare: 'Two sides (compare)', quote: 'Quote', statement: 'Big statement', steps: 'Steps in a row', bigword: 'One big word', blank: 'Blank' };
+  // ---------------------------------------------------------------- slides with a picture
+  // place: 'right' = full-height picture on the right, 'frame' = framed picture on the right under the title,
+  //        'wide' = wide, short picture across the top, 'strip' = wide, short picture under the title.
+  // The picture always fills its box by cropping (never stretched).
+  const PIC_PLACES = { right: 'Picture on the right (full height)', frame: 'Picture on the right (in a frame)', wide: 'Wide picture across the top', strip: 'Wide picture under the title' };
+  const PIC_LAYOUTS = ['title', 'section', 'text', 'content', 'verse', 'list', 'points', 'question', 'quote', 'statement', 'bigword'];
+  function picEl(pic, src, x, y, w, h, extra) {
+    const pos = pic.pos || (root.Pictures && root.Pictures.posFor(src, w, h));     // keep the main thing of the picture in view
+    return { id: uid(), type: 'image', role: 'pic', src, x, y, w, h, fit: 'cover', radius: 0, ...(pos ? { pos: pos.slice() } : {}), ...extra };
+  }
+  const unquote = (t) => String(t || '').replace(/^["“]|["”]$/g, '');
+  // the words of a slide inside a given area
+  function picBody(layout, p, D, x, y, w, h) {
+    const scale = Math.min(1, Math.sqrt((w * h) / (1520 * 600))), sz = (n, max = 80) => Math.max(44, Math.round(Math.min(max, inkSize(n)) * scale));
+    if (layout === 'list' || layout === 'points') {
+      const items = (p.items || p.points || []).slice(0, 5), n = Math.max(1, items.length), gap = 22;
+      const two = h < 500 && n > 2, cols = two ? 2 : 1, rows = Math.ceil(n / cols), cw = (w - 30 * (cols - 1)) / cols, rh = Math.min(210, (h - gap * (rows - 1)) / rows);
+      return items.flatMap((t, i) => {
+        const cx = x + (i % cols) * (cw + 30), cy = y + Math.floor(i / cols) * (rh + gap);
+        return [RR('card', cx, cy, cw, rh, { radius: 12 }), RR('cardDark', cx, cy, 110, rh, { radius: 12 }),
+          T('numtxt', cx, cy, 110, rh, lines(String(i + 1)), { size: Math.min(64, rh * 0.5), align: 'center' }),
+          T('ink', cx + 136, cy + 8, cw - 160, rh - 16, lines(t), { size: Math.min(56, rh * 0.36) })];
+      });
+    }
+    if (layout === 'verse' || layout === 'quote') {
+      const ref = layout === 'verse' ? (p.ref || '') : (p.by ? '— ' + p.by : '');
+      const rh = ref ? 70 : 0;
+      return [...card(x, y, w, h), T('inkQuote', x + 56, y + 24, w - 96, h - 48 - rh, lines(p.text ? '“' + unquote(p.text) + '”' : 'Type the verse here'), { size: sz(wordsOf(p.text), 72), lh: 1.3 }),
+        ...(ref ? [T('cref', x + 56, y + h - rh - 18, w - 96, rh, lines(ref), { size: 42, align: 'right' })] : [])];
+    }
+    if (layout === 'question') {
+      return [RR('card', x, y, w, h, { radius: 16 }), RR('cardDark', x, y, w, 90, { radius: 16 }),
+        T('clabel', x + 40, y, w - 80, 90, lines(up(p.label || 'Question')), { size: 40 }),
+        T('ink', x + 40, y + 104, w - 80, h - 124, lines(p.text || ''), { size: sz(wordsOf(p.text), 76), lh: 1.28 })];
+    }
+    const out = []; let top = y;
+    if (p.verses) {
+      out.push(RR('soft', x, y, w, 84, { radius: 8 }), T('softtxt', x + 34, y, w - 68, 84, `<div><span data-lead="1" style="color:${D.accentInk};font-weight:700">Supporting Verses:</span> <i>${esc(p.verses)}</i></div>`, { size: 40 }));
+      top = y + 108;
+    }
+    const bh = y + h - top;
+    out.push(...card(x, top, w, bh), T('ink', x + 56, top + 22, w - 96, bh - 44, leadHtml(p.lead, p.text, D), { size: sz(wordsOf(p.text) + wordsOf(p.lead)), lh: 1.28 }));
+    return out;
+  }
+  function picSlide(layout, p, D, st) {
+    const P = (...a) => picEl(p.pic, ...a);
+    const src = p.pic.src, place = PIC_PLACES[p.pic.place] ? p.pic.place : 'right', side = place === 'right' || place === 'frame';
+    const band = st === 'band' || st === 'side', al = st === 'centered' ? 'center' : 'left';
+    // big slides: the sermon title, a main point, a strong sentence, one big word
+    if (['title', 'section', 'statement', 'bigword'].includes(layout)) {
+      const kicker = p.kicker || '', big = layout === 'statement' ? (p.text || '') : (p.title || p.word || (layout === 'title' ? 'Sermon Title' : ''));
+      const sub = layout === 'statement' ? '' : layout === 'bigword' ? (p.text || '') : (p.sub || '');
+      const n = wordsOf(big), ls = { kicker: band ? 'kicker' : 'pkicker', title: band ? 'btitle' : layout === 'bigword' ? 'ihuge' : 'ptitle', sub: band ? 'bandsub' : 'psub' };
+      if (side) {
+        const fr = place === 'frame', px = fr ? 1130 : 1080, tw = 880;
+        return [
+          ...(band ? [R('band', 0, 0, fr ? 1920 : px, 1080)] : fr ? [] : [RR('blob', -220, 760, 560, 560, { shape: 'ellipse' })]),
+          fr ? P(src, px, 110, 680, 860, { radius: 24 }) : P(src, px, 0, 1920 - px, 1080),
+          ...(fr ? [] : [R('bandline', px - 6, 0, 12, 1080)]),
+          ...(kicker ? [T(ls.kicker, 110, 170, tw, 70, lines(up(kicker)), { size: 42, valign: 'bottom', ls: 3, align: al })] : []),
+          T(ls.title, 110, kicker ? 256 : 190, tw, sub ? 410 : 560, lines(big), { size: n <= 2 ? 150 : n <= 6 ? 116 : n <= 14 ? 92 : 74, lh: 1.08, align: al }),
+          R('bandline', al === 'center' ? 110 + tw / 2 - 80 : 110, sub ? 700 : 800, 160, 8),
+          ...(sub ? [T(ls.sub, 110, 736, tw, 230, lines(sub), { size: 48, valign: 'top', align: al })] : []),
+        ];
+      }
+      const top = place === 'wide', py = top ? 0 : 620, ph = 460, ty = top ? 490 : 40;
+      return [
+        ...(band ? [R('band', 0, top ? ph : 0, 1920, 620)] : []),
+        P(src, 0, py, 1920, ph), R('bandline', 0, top ? ph : py - 10, 1920, 10),
+        ...(kicker ? [T(ls.kicker, 140, ty, 1640, 64, lines(up(kicker)), { size: 42, valign: 'bottom', ls: 3, align: al })] : []),
+        T(ls.title, 140, ty + (kicker ? 74 : 20), 1640, sub ? 280 : 440, lines(big), { size: n <= 2 ? 170 : n <= 7 ? 116 : 84, lh: 1.06, align: al }),
+        ...(sub ? [T(ls.sub, 140, ty + (kicker ? 370 : 320), 1640, 150, lines(sub), { size: 46, valign: 'top', align: al })] : []),
+      ];
+    }
+    const h = { kicker: p.kicker || (layout === 'verse' ? 'Scripture' : ''), title: p.title || p.header || (layout === 'verse' ? p.ref : '') || '' };
+    const head = (x, y, w, page) => {     // the heading, on a coloured band or straight on the page
+      const b = band && !page, noT = !h.title && !h.kicker;
+      return noT ? [] : [
+        ...(h.kicker ? [T(b ? 'kicker' : 'pkicker', x, y, w, 52, lines(up(h.kicker)), { size: 38, valign: 'bottom', lh: 1.1, ls: 2, align: al })] : []),
+        T(b ? 'btitle' : 'ptitle', x, y + (h.kicker ? 56 : 10), w, h.kicker ? 104 : 140, lines(h.title), { size: 68, lh: 1.05, align: al }),
+      ];
+    };
+    const bare = !h.title && !h.kicker;      // no heading (quotes): the words get the whole height
+    if (bare && side) return [
+      ...picBody(layout, p, D, 90, 150, place === 'frame' ? 1050 : 1060, 780),
+      ...(place === 'frame' ? [P(src, 1190, 150, 640, 780, { radius: 18 })] : [P(src, 1230, 0, 690, 1080), R('bandline', 1224, 0, 10, 1080)]),
+    ];
+    if (bare && place === 'strip') return [P(src, 0, 0, 1920, 440), R('bandline', 0, 440, 1920, 10), ...picBody(layout, p, D, 140, 500, 1640, 520)];
+    if (place === 'right') return [
+      ...(band ? [R('band', 0, 0, 1230, 210), R('bandline', 0, 210, 1230, 8)] : [R('bandline', al === 'center' ? 545 : 90, 224, 140, 6)]),
+      ...head(90, 26, 1060), ...picBody(layout, p, D, 90, 262, 1060, 768),
+      P(src, 1230, 0, 690, 1080), R('bandline', 1224, 0, 10, 1080),
+    ];
+    if (place === 'frame') return [
+      ...(band ? [R('band', 0, 0, 1920, 210), R('bandline', 0, 210, 1920, 8)] : [R('bandline', al === 'center' ? 890 : 110, 224, 140, 6)]),
+      ...head(110, 26, 1700), ...picBody(layout, p, D, 110, 262, 1030, 768), P(src, 1190, 262, 620, 768, { radius: 18 }),
+    ];
+    if (place === 'wide') return [
+      P(src, 0, 0, 1920, 390), R('bandline', 0, 390, 1920, 10),
+      ...head(140, 416, 1640, true), ...picBody(layout, p, D, 140, h.title || h.kicker ? 600 : 440, 1640, h.title || h.kicker ? 430 : 590),
+    ];
+    return [
+      ...(band ? [R('band', 0, 0, 1920, 210)] : []), ...head(140, 26, 1640),
+      P(src, 0, 210, 1920, 350), R('bandline', 0, 560, 1920, 8), ...picBody(layout, p, D, 140, 600, 1640, 430),
+    ];
+  }
+  const canPic = (layout) => PIC_LAYOUTS.includes(layout);
+  // Give a slide a picture, move it to another place, or (pic = null) take it away. The slide is made again
+  // in its layout; words that were changed by hand and boxes that were added stay. null = not possible for this slide.
+  function withPicture(slide, pic, designId) {
+    const plan = slide.plan; if (!plan || !slide.sig || !canPic(plan.layout)) return null;
+    const p = { ...plan }; delete p.pic; if (pic) p.pic = pic;
+    const n = makeSlide(p.layout, p, designId);
+    let was = []; try { was = JSON.parse(slide.sig).map(([type, role, , , , , html]) => ({ type, role, html })); } catch { return null; }
+    const edits = [], extra = [];
+    (slide.els || []).forEach(e => {
+      const o = was.find(x => !x.used && x.type === e.type && x.role === e.role);
+      if (!o) { if (e.role !== 'pic') extra.push(e); return; }
+      o.used = true;
+      if (e.type === 'text' && (e.html || '') !== o.html) edits.push([o.html, e.html]);
+    });
+    edits.forEach(([from, to]) => { const e = n.els.find(x => x.type === 'text' && x.html === from && !x._e); if (e) { e.html = to; e._e = 1; } });
+    n.els.forEach(e => { delete e._e; });
+    n.els.push(...extra);
+    n.id = slide.id; n.notes = slide.notes; n.rev = (slide.rev || 0) + 1; if (slide.bg) n.bg = slide.bg;
+    return n;
+  }
+
+  // ---------------------------------------------------------------- choosing pictures for a whole deck
+  // the words of a plan
+  const planTitle = (p) => [p.title, p.layout === 'title' ? '' : p.kicker, p.lead, p.layout === 'statement' || p.layout === 'quote' ? p.text : ''].filter(Boolean).join(' ');
+  const planWords = (p) => [p.text, p.sub, ...(p.items || []), p.by].filter(Boolean).join(' ');
+  const SIDE_OR_WIDE = { title: ['right', 'wide'], section: ['right', 'wide', 'frame'], statement: ['right', 'wide'], bigword: ['wide', 'right'], quote: ['right', 'wide'], question: ['right', 'frame'], verse: ['right', 'strip', 'frame', 'wide'], text: ['right', 'frame', 'strip', 'wide'], list: ['frame', 'right'] };
+  // Gives some of the slides a picture from the stored folder. The AI's own wishes (p.wish) come first.
+  // Not every slide gets one: at most about half, and never slides that are full of words.
+  function choosePictures(plans, opts = {}) {
+    const Pics = root.Pictures; if (!Pics || !Pics.LIST.length) return plans;
+    const used = new Set(opts.used || []), max = opts.maxWords || 28, catUse = {};
+    const lay = (p) => (p.layout === 'content' ? 'text' : p.layout === 'points' ? 'list' : p.layout);
+    const count = (p) => wordsOf(planWords(p));
+    const fits = (p) => canPic(p.layout) && !(lay(p) === 'list' && (p.items || p.points || []).length > 4) && count(p) <= Math.max(34, max * 1.3);
+    const wished = plans.filter(p => p.wish && fits(p)).length;
+    const budget = Math.max(1, Math.round(plans.length * 0.5));
+    let given = 0, turn = 0;
+    const give = (p, cat, about, place) => {
+      if ((catUse[cat] || 0) >= (wished ? 3 : 2)) return false;
+      const places = SIDE_OR_WIDE[lay(p)] || ['right'];
+      let where = PIC_PLACES[place] ? place : places[turn++ % places.length];
+      // short, wide pictures leave less room for words
+      if ((where === 'wide' || where === 'strip') && (lay(p) === 'list' || lay(p) === 'question' || count(p) + (p.verses ? 8 : 0) > 26)) where = 'right';
+      const x = Pics.pick(cat, [about, planTitle(p), planWords(p)].join(' '), used, where === 'wide' || where === 'strip');
+      if (!x) return false;
+      p.pic = { src: x.src, place: where }; catUse[cat] = (catUse[cat] || 0) + 1; given++;
+      return true;
+    };
+    const near = (i) => (plans[i - 1] && plans[i - 1].pic) && (plans[i - 2] && plans[i - 2].pic);   // never three in a row
+    if (wished) plans.forEach((p, i) => { if (p.wish && fits(p) && given < Math.max(budget, 2) && !near(i)) give(p, p.wish.cat, p.wish.about, p.wish.place); });
+    else {
+      // no wishes (the quick way, or an AI that forgot): match the words of each slide with the categories
+      const order = plans.map((p, i) => ({ p, i, s: fits(p) ? Pics.scoreAll(planTitle(p), planWords(p)) : [] })).filter(x => x.s.length);
+      const worth = (x) => x.s[0][1] + ({ title: 9, section: 4, statement: 2, quote: 1 }[x.p.layout] || 0);
+      order.sort((a, b) => worth(b) - worth(a));
+      const lim = Math.max(1, Math.round(plans.length * 0.4));
+      for (const x of order) {
+        if (given >= lim) break;
+        const prev = plans[x.i - 1], next = plans[x.i + 1];
+        if (x.p.layout !== 'title' && x.p.layout !== 'section' && ((prev && prev.pic) || (next && next.pic))) continue;
+        for (const [cat] of x.s.slice(0, 4).sort((a, b) => (catUse[a[0]] || 0) - (catUse[b[0]] || 0) || b[1] - a[1])) if (give(x.p, cat, '')) break;
+      }
+    }
+    plans.forEach(p => { delete p.wish; });
+    return plans;
+  }
   function makeSlide(layout, p, designId) {
     const D = designById(designId);
     const fn = LAYOUTS[layout] || LAYOUTS.text;
     p = p || {};
     const st = STYLES.includes(p.style) ? p.style : (D.style || 'band');
-    let els = fn({ ...p, _st: st }, D);
-    if (st !== 'band' && els.some(e => e.hdr)) {
+    const withPic = p.pic && p.pic.src && canPic(layout);
+    let els = withPic ? picSlide(layout, p, D, st) : fn({ ...p, _st: st }, D);
+    if (!withPic && st !== 'band' && els.some(e => e.hdr)) {
       const body = els.filter(e => !e.hdr);
       els = [...headerFor(st, p), ...(st === 'side' ? intoSide(body) : body)];
     }
@@ -737,21 +911,21 @@
         if (p.ref && p.ref.parsed && opts.lookup && !p.text) {
           try { const r = await opts.lookup(p.ref); if (r) vp = { ...vp, text: r.text, verses: r.verses, label: r.label, refLabel: r.refLabel || vp.refLabel }; } catch {}
         }
-        if (!vp.text) { add('verse', { kicker: p.kicker, title: vp.refLabel, ref: '', text: '' }); out[out.length - 1].els.find(e => e.role === 'inkQuote').html = '<div>' + esc(vp.refLabel) + '</div>'; continue; }
+        if (!vp.text) { add('verse', { kicker: p.kicker, title: vp.refLabel, ref: '', text: '', pic: p.pic }); out[out.length - 1].els.find(e => e.role === 'inkQuote').html = '<div>' + esc(vp.refLabel) + '</div>'; continue; }
         const parts = splitVerse(vp, max);
-        parts.forEach(s => add('verse', { kicker: p.kicker, title: s.refLabel.replace(/\s*\([A-Z0-9]+\)$/, ''), ref: s.refLabel, text: s.text }));
+        parts.forEach((s, k) => add('verse', { kicker: p.kicker, title: s.refLabel.replace(/\s*\([A-Z0-9]+\)$/, ''), ref: s.refLabel, text: s.text, pic: k ? undefined : p.pic }));
         continue;
       }
       if ((p.layout === 'text' || p.layout === 'content' || p.layout === 'statement' || p.layout === 'question') && wordsOf(p.text) > max * 1.3) {
-        chunkSentences(p.text, max).forEach((c, k) => add(p.layout === 'content' ? 'text' : p.layout, { ...p, text: c, lead: k ? '' : p.lead, verses: k ? '' : p.verses }));
+        chunkSentences(p.text, max).forEach((c, k) => add(p.layout === 'content' ? 'text' : p.layout, { ...p, text: c, lead: k ? '' : p.lead, verses: k ? '' : p.verses, pic: k ? undefined : p.pic }));
         continue;
       }
       if (p.layout === 'steps' && (p.items || []).length > 5) {
-        evenGroups(p.items, maxPts, Math.round(max * 1.6)).forEach(g => add('list', { ...p, items: g }));
+        evenGroups(p.items, maxPts, Math.round(max * 1.6)).forEach((g, k) => add('list', { ...p, items: g, pic: k ? undefined : p.pic }));
         continue;
       }
       if ((p.layout === 'list' || p.layout === 'points') && (p.items || p.points || []).length > maxPts + 1) {
-        evenGroups(p.items || p.points, maxPts, Math.round(max * 1.6)).forEach(g => add('list', { ...p, items: g }));
+        evenGroups(p.items || p.points, maxPts, Math.round(max * 1.6)).forEach((g, k) => add('list', { ...p, items: g, pic: k ? undefined : p.pic }));
         continue;
       }
       if ((p.layout === 'cards' || p.layout === 'overview') && (p.cards || []).length > 4) {
@@ -766,6 +940,13 @@
   // ---------------------------------------------------------------- AI help
   function aiMessages(text, opts = {}) {
     const max = opts.maxWords || 28;
+    const pics = opts.pictures && root.Pictures ? `
+Pictures: the app has a folder of good photos, sorted by category. To put one on a slide add "picture":{"category":"...","about":"2-5 words on what should be in it","place":"right | frame | wide | strip"}.
+Only these layouts can have a picture: title, section, text, verse, list (at most 4 items), question, quote, statement, bigword. Never on overview, cards, compare or steps.
+Places: "right" = tall picture on the right side, "frame" = framed picture on the right under the title, "wide" = wide, short picture across the top, "strip" = wide, short picture under the title ("wide" and "strip" only when the slide has 25 words or fewer).
+Give the title slide a picture and about a third of the other slides: the ones where a picture really helps people see the idea. Leave the rest without. Never more than two slides with pictures in a row. Use many different categories and different places. Choose by the meaning of the slide (e.g. prayer -> praying, forgiveness -> cross or helping, a storm in life -> storm).
+Categories (use the word before the dash): ${root.Pictures.GROUPS.map(g => g[0] + ' - ' + g[1]).join('; ')}.
+` : '';
     const sys = `You are a presentation designer for a church. You turn a pastor's sermon into well-organised, beautiful projector slides, like a skilled designer would: clear structure, a title band on every slide, and the words sitting in neat boxes. The congregation must read every slide easily from the back of the church.
 
 Reply with JSON only (no markdown, no comments) in this shape: {"design":{...},"slides":[ ... ]}
@@ -789,7 +970,7 @@ Layouts:
 - {"layout":"statement","text":"one short, strong sentence"}
 - {"layout":"steps","kicker":"...","title":"...","items":["...", ...]}  (2 to 5 short steps in a row with numbered circles, each max 10 words)
 - {"layout":"bigword","kicker":"...","title":"ONE big word or 2-3 word phrase","text":"one short line that explains it"}
-
+${pics}
 How to design the deck:
 - Follow the order of the sermon and cover all of it.
 - Start with "title", then an "overview" with the big idea and the main points as cards.
@@ -867,11 +1048,17 @@ How to design the deck:
       if (layout === 'bigword' && !p.title) p.title = str(x.word);
       if (layout === 'cards' && !p.cards.length && p.items.length) p.cards = p.items.map((t, k) => ({ label: String(k + 1), title: t, text: '' }));
       if (layout === 'section' && !p.title) p.title = p.kicker;
+      const pw = x.picture || x.image || x.photo;
+      if (pw && root.Pictures) {
+        const o = typeof pw === 'object' ? pw : { category: pw };
+        const cat = root.Pictures.category(str(o.category)) || root.Pictures.category(str(o.about || o.description));
+        if (cat) p.wish = { cat, about: str(o.about || o.description), place: str(o.place || o.position).toLowerCase() };
+      }
       return p;
     }).filter(p => p.title || p.text || p.items.length || p.cards.length || (p.ref && p.ref.text) || p.left);
     if (design && typeof design === 'object') plans.design = design;
     return plans;
   }
 
-  root.Sermon = { DESIGNS, STYLES, FONTS, designById, addDesign, makeDesign, guessDesign, restyle, sigOf, applyDesign, roleStyle, LAYOUTS, LAYOUT_NAMES, makeSlide, planSermon, buildFromPlans, aiMessages, parseAi, sentences, chunkSentences, uid, wordsOf };
+  root.Sermon = { DESIGNS, STYLES, FONTS, designById, addDesign, makeDesign, guessDesign, restyle, sigOf, applyDesign, roleStyle, LAYOUTS, LAYOUT_NAMES, makeSlide, PIC_PLACES, canPic, withPicture, choosePictures, planSermon, buildFromPlans, aiMessages, parseAi, sentences, chunkSentences, uid, wordsOf };
 })(typeof window !== 'undefined' ? window : globalThis);
